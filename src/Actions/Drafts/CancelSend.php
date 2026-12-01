@@ -36,21 +36,19 @@ class CancelSend
                 ]));
             }
 
-            $pending = $draft->recipients()->newPivotQuery()
-                ->where('delivery_status', EmailDeliveryStatus::Pending->value);
+            $pending = $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending);
 
             if ($draft->isRetryingSent()) {
                 $pending->update([
-                    'delivery_status' => EmailDeliveryStatus::Failed->value,
+                    'delivery_status' => EmailDeliveryStatus::Failed,
                     'error' => __('email-composer::drafts.deliveries.retry_cancelled'),
-                    'updated_at' => now(),
                 ]);
                 ($this->markDraftSent)($draft);
 
                 return;
             }
 
-            $pending->update(['delivery_status' => EmailDeliveryStatus::Cancelled->value]);
+            $pending->update(['delivery_status' => EmailDeliveryStatus::Cancelled]);
             ($this->markDraftCancelled)($draft);
         });
     }

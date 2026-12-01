@@ -34,17 +34,16 @@ class RetryDeliveries
                 ]));
             }
 
-            $reset = $draft->recipients()->newPivotQuery()
-                ->whereIn($draft->recipients()->getRelatedPivotKeyName(), $recipientIds)
-                ->whereIn('delivery_status', [EmailDeliveryStatus::Failed->value, EmailDeliveryStatus::Cancelled->value])
+            $reset = $draft->deliveries()
+                ->whereIn('recipient_id', $recipientIds)
+                ->unreached()
                 ->update([
-                    'delivery_status' => EmailDeliveryStatus::Pending->value,
+                    'delivery_status' => EmailDeliveryStatus::Pending,
                     'error' => null,
                     'sent_at' => null,
                     'attempts' => 0,
                     // A failed job retried by hand would otherwise still match its row.
                     'queued_at' => null,
-                    'updated_at' => now(),
                 ]);
 
             if ($reset === 0) {

@@ -38,6 +38,7 @@ use Spatie\Translatable\HasTranslations;
  * @property Carbon|null $sent_at
  * @property-read EmailTemplate|null $template
  * @property-read RecipientList|null $recipientList
+ * @property-read Collection<int, Delivery> $deliveries
  * @property-read Collection<int, DraftFeedback> $feedback
  * @property-read Collection<int, SendFailure> $sendFailures
  *
@@ -113,6 +114,12 @@ class EmailDraft extends Model
         return $this->belongsToMany(Recipient::class, 'email_composer_draft_recipient')
             ->withPivot(['delivery_status', 'locale', 'sent_at', 'error', 'attempts', 'queued_at'])
             ->withTimestamps();
+    }
+
+    /** @return HasMany<Delivery, $this> */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class, 'email_draft_id');
     }
 
     /** @return BelongsTo<RecipientList, $this> */
