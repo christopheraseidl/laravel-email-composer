@@ -1,6 +1,7 @@
 <?php
 
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Illuminate\Support\Facades\Storage;
 use Orchestra\Testbench\Factories\UserFactory;
@@ -172,7 +173,8 @@ it('throws when no template can be resolved', function () {
         'template_key' => null,
     ]);
 
-    expect(fn () => $draft->renderFor('en'))->toThrow(DomainException::class);
+    expect(fn () => $draft->renderFor('en'))
+        ->toThrow(MissingTemplate::class, "Draft #{$draft->id} has no resolvable template.");
 });
 
 it('reports declared placeholders that are empty in a locale', function () {

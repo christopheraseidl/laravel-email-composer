@@ -3,6 +3,7 @@
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\EditEmailDraft;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\ListEmailDrafts;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -27,7 +28,7 @@ it('shows a lost send claim as an error notification', function () {
 
     $this->partialMock(SendDraft::class)
         ->shouldReceive('__invoke')
-        ->andThrow(new DomainException("Cannot send draft #{$draft->id}: it is already sending or sent."));
+        ->andThrow(InvalidDraftStatus::for($draft, 'already_sending'));
 
     livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
         ->callAction('send')

@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Drafts\SendTestEmail;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Exceptions\InvalidTestAddresses;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\EditEmailDraft;
 use CSeidl\EmailComposer\Mail\ComposedEmail;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -38,7 +39,7 @@ it('rejects addresses that fail validation and sends nothing', function (array $
     $draft = EmailDraft::factory()->create();
 
     expect(fn () => app(SendTestEmail::class)($draft, $emails, 'en'))
-        ->toThrow(DomainException::class, $message);
+        ->toThrow(InvalidTestAddresses::class, $message);
 
     Mail::assertNothingSent();
 })->with([

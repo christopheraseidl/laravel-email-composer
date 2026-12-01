@@ -6,6 +6,7 @@ use Closure;
 use CSeidl\EmailComposer\Contracts\ImportNotifierInterface;
 use CSeidl\EmailComposer\Data\ImportResult;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Services\ConfigService;
 use CSeidl\EmailComposer\Support\CsvReader;
@@ -88,12 +89,12 @@ class ImportRecipientsJob implements ShouldQueue
 
         try {
             if ($this->listId !== null && ! RecipientList::whereKey($this->listId)->exists()) {
-                throw new \DomainException(__('email-composer::import.notifications.missing_list'));
+                throw InvalidImport::for('missing_list');
             }
 
             $this->copyToLocal($disk, $local);
             $parts = $this->split($reader, $local, $config->importRowsPerPart());
-        } catch (\DomainException $e) {
+        } catch (InvalidImport $e) {
             $user = static::user($this->userId);
 
             if ($user !== null) {
@@ -180,7 +181,7 @@ class ImportRecipientsJob implements ShouldQueue
      *
      * @return array<int, string> part number to its JSON lines
      *
-     * @throws \DomainException when the file has no email column
+     * @throws InvalidImport when the file has no email column
      */
     protected function split(CsvReader $reader, string $local, int $rowsPerPart): array
     {

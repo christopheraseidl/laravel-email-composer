@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
+use CSeidl\EmailComposer\Exceptions\InvalidTestAddresses;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Facades\Validator;
@@ -23,7 +24,7 @@ class SendTestEmail
     /**
      * @param  array<int, string>  $emails
      *
-     * @throws \DomainException when the addresses fail validation
+     * @throws InvalidTestAddresses when the addresses fail validation
      */
     public function __invoke(EmailDraft $draft, array $emails, string $locale): void
     {
@@ -38,7 +39,7 @@ class SendTestEmail
         );
 
         if ($validator->fails()) {
-            throw new \DomainException($validator->errors()->first());
+            throw InvalidTestAddresses::for($validator);
         }
 
         foreach ($emails as $email) {

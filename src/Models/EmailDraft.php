@@ -7,6 +7,7 @@ use CSeidl\EmailComposer\Database\Factories\EmailDraftFactory;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Templates\FileTemplate;
 use CSeidl\EmailComposer\Templates\TemplateRenderer;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -251,7 +252,7 @@ class EmailDraft extends Model
         $template = $this->resolveTemplate();
 
         if (! $template) {
-            throw new \DomainException(__('email-composer::drafts.notifications.no_template', ['id' => $this->id]));
+            throw MissingTemplate::for($this);
         }
 
         return app(TemplateRenderer::class)->render($template, $this->placeholderValues($locale), $locale);

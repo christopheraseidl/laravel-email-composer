@@ -2,6 +2,7 @@
 
 namespace CSeidl\EmailComposer\Support;
 
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use Generator;
 use SplFileObject;
 
@@ -17,7 +18,7 @@ class CsvReader
      * @param  array<int, string>  $required  columns the header must have
      * @return Generator<int, array<string, string>> line number to cells by column
      *
-     * @throws \DomainException when the header lacks a required column
+     * @throws InvalidImport when the header lacks a required column
      */
     public function rows(string $path, array $required = []): Generator
     {
@@ -42,7 +43,7 @@ class CsvReader
         }
 
         if ($header === null && $required !== []) {
-            throw new \DomainException(__('email-composer::import.notifications.missing_column', ['column' => $required[0]]));
+            throw InvalidImport::for('missing_column', $required[0]);
         }
     }
 
@@ -58,7 +59,7 @@ class CsvReader
 
         foreach ($required as $column) {
             if (! in_array($column, $header, true)) {
-                throw new \DomainException(__('email-composer::import.notifications.missing_column', ['column' => $column]));
+                throw InvalidImport::for('missing_column', $column);
             }
         }
 

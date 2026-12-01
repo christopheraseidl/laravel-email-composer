@@ -4,6 +4,8 @@ namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
@@ -21,17 +23,15 @@ class RetryDeliveries
      * @param  array<int, int|string>  $recipientIds  recipients in other statuses are left alone
      * @return int the recipients sent again
      *
-     * @throws \DomainException when the draft is not sending, sent or cancelled, or none of the recipients failed or was cancelled
+     * @throws InvalidDraftStatus when the draft is not sending, sent or cancelled
+     * @throws NoRecipients when none of the recipients failed or was cancelled
      */
     public function __invoke(EmailDraft $draft, array $recipientIds): int
     {
         // With the draft row locked, so QueueSends never marks it sent while the rows are reset.
         $reset = $draft->getConnection()->transaction(function () use ($draft, $recipientIds) {
             if (! $draft->refreshForUpdate()->status->hasStartedSending()) {
-                throw new \DomainException(__('email-composer::drafts.notifications.cannot_retry', [
-                    'id' => $draft->id,
-                    'status' => $draft->status->label(),
-                ]));
+                throw InvalidDraftStatus::for($draft, 'cannot_retry');
             }
 
             $reset = $draft->deliveries()
@@ -47,7 +47,7 @@ class RetryDeliveries
                 ]);
 
             if ($reset === 0) {
-                throw new \DomainException(__('email-composer::drafts.notifications.nothing_to_retry', ['id' => $draft->id]));
+                throw NoRecipients::for($draft, 'nothing_to_retry');
             }
 
             if ($draft->status !== EmailDraftStatus::Sending) {

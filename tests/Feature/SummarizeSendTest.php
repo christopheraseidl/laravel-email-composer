@@ -4,6 +4,7 @@ use CSeidl\EmailComposer\Actions\Drafts\SummarizeSend;
 use CSeidl\EmailComposer\Data\SendSummary;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
@@ -100,7 +101,7 @@ it('throws when the draft list no longer exists', function () {
     $draft = summarizableDraft(['audience' => EmailAudience::List, 'recipient_list_id' => null]);
 
     EmailComposer::dryRun($draft);
-})->throws(DomainException::class, 'its recipient list no longer exists');
+})->throws(NoRecipients::class, 'its recipient list no longer exists');
 
 it('queues and writes nothing', function () {
     Bus::fake();

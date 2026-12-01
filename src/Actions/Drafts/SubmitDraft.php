@@ -4,6 +4,7 @@ namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Actions\Drafts\Concerns\AssertsDraftStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
@@ -13,7 +14,7 @@ class SubmitDraft
 {
     use AssertsDraftStatus;
 
-    /** @throws \DomainException when the draft is not a draft */
+    /** @throws InvalidDraftStatus when the draft is not a draft */
     public function __invoke(EmailDraft $draft): void
     {
         $this->assertStatus($draft, EmailDraftStatus::Draft, 'cannot_submit');

@@ -4,6 +4,8 @@ use CSeidl\EmailComposer\Actions\Drafts\CancelSend;
 use CSeidl\EmailComposer\Actions\Drafts\ResumeSend;
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 
@@ -70,7 +72,7 @@ it('refuses a draft that is not cancelled', function (string $state) {
     $recipient = resumedDelivery($draft, 'cancelled');
 
     expect(fn () => app(ResumeSend::class)($draft))
-        ->toThrow(DomainException::class, "Cannot resume draft #{$draft->id}: status is");
+        ->toThrow(InvalidDraftStatus::class, "Cannot resume draft #{$draft->id}: status is");
 
     expect(resumedStatus($draft, $recipient))->toBe('cancelled');
 })->with(['draft', 'underReview', 'approved', 'sending', 'sent']);
@@ -81,7 +83,7 @@ it('refuses a draft every recipient was sent to or skipped', function () {
     resumedDelivery($draft, 'skipped');
 
     expect(fn () => app(ResumeSend::class)($draft))
-        ->toThrow(DomainException::class, 'every recipient was sent to or skipped');
+        ->toThrow(NoRecipients::class, "Cannot resume draft #{$draft->id}: every recipient was sent to or skipped");
 
     expect($draft->fresh()->status)->toBe(EmailDraftStatus::Cancelled);
 });

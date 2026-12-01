@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Drafts\CancelSend;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 
@@ -43,7 +44,7 @@ it('refuses a draft that is not sending', function (string $state) {
         : EmailDraft::factory()->{$state}()->create();
     $draft->recipients()->attach(Recipient::factory()->create());
 
-    expect(fn () => app(CancelSend::class)($draft))->toThrow(DomainException::class, 'Cannot cancel');
+    expect(fn () => app(CancelSend::class)($draft))->toThrow(InvalidDraftStatus::class, 'Cannot cancel');
 
     expect($draft->recipients()->first()->pivot->delivery_status)->toBe('pending');
 })->with(['draft', 'underReview', 'approved', 'sent', 'cancelled']);

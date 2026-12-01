@@ -11,6 +11,7 @@ use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
 use CSeidl\EmailComposer\Actions\Recipients\UnsubscribeRecipient;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\EmailComposerServiceProvider;
+use CSeidl\EmailComposer\Exceptions\EmailComposerException;
 use CSeidl\EmailComposer\Filament\EmailComposerPlugin;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsJob;
 use CSeidl\EmailComposer\Mail\ComposedEmail;
@@ -114,6 +115,11 @@ arch('data classes are readonly')
     ->expect('CSeidl\EmailComposer\Data')
     ->toBeReadonly();
 
+arch('exceptions extend EmailComposerException')
+    ->expect('CSeidl\EmailComposer\Exceptions')
+    ->toExtend(EmailComposerException::class)
+    ->ignoring(EmailComposerException::class);
+
 // arch()->not->toUse('Filament') misses Filament's other packages, such as Filament\Notifications.
 it('uses Filament only in src/Filament', function () {
     $files = collect(File::allFiles(__DIR__.'/../src'))
@@ -162,7 +168,7 @@ it('marks the public API final and every other class internal', function () {
             continue;
         }
 
-        if (! $reflection->isEnum() && ! $reflection->isInterface()) {
+        if (! $reflection->isEnum() && ! $reflection->isInterface() && ! $reflection->isAbstract()) {
             expect(hasTag($reflection, '@final'))->toBeTrue($class);
         }
 

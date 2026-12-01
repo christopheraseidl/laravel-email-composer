@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
@@ -13,14 +14,11 @@ class ReturnDraftToDraft
     /** @internal */
     public function __construct(protected UnpublishDraft $unpublishDraft) {}
 
-    /** @throws \DomainException when the draft is a draft, sending or sent */
+    /** @throws InvalidDraftStatus when the draft is a draft, sending or sent */
     public function __invoke(EmailDraft $draft): void
     {
         if (! $draft->canReturnToDraft()) {
-            throw new \DomainException(__('email-composer::drafts.notifications.cannot_return', [
-                'id' => $draft->id,
-                'status' => $draft->status->label(),
-            ]));
+            throw InvalidDraftStatus::for($draft, 'cannot_return');
         }
 
         $draft->update([
