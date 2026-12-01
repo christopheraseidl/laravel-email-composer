@@ -7,7 +7,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -19,6 +18,7 @@ use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -29,6 +29,8 @@ use Illuminate\Support\Facades\Storage;
 class ManageEmailTheme extends Page
 {
     use HasEmailComposerNavigation;
+
+    protected const FIELDS = ['css', 'logo_url', 'logo_path', 'logo_alt'];
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSwatch;
 
@@ -42,7 +44,7 @@ class ManageEmailTheme extends Page
     public function mount(): void
     {
         $this->record = EmailTheme::current();
-        $this->form->fill($this->record->only(['css', 'logo_url', 'logo_path', 'logo_alt']));
+        $this->form->fill($this->record->only(self::FIELDS));
     }
 
     protected function getHeaderActions(): array
@@ -50,7 +52,7 @@ class ManageEmailTheme extends Page
         return [
             Action::make('save')
                 ->label(__('email-composer::theme.actions.save'))
-                ->authorize(fn (): bool => EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record))
+                ->authorize(fn (): bool => $this->canUpdate())
                 ->action(fn () => $this->save()),
             Action::make('restoreDefault')
                 ->label(__('email-composer::theme.actions.restore_default'))
@@ -58,10 +60,10 @@ class ManageEmailTheme extends Page
                 ->requiresConfirmation()
                 ->modalHeading(__('email-composer::theme.restore_default.heading'))
                 ->modalDescription(__('email-composer::theme.restore_default.description'))
-                ->authorize(fn (): bool => EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record))
+                ->authorize(fn (): bool => $this->canUpdate())
                 ->action(function (): void {
                     $this->record->update(['css' => EmailTheme::defaultCss()]);
-                    $this->form->fill($this->record->only(['css', 'logo_url', 'logo_path', 'logo_alt']));
+                    $this->form->fill($this->record->only(self::FIELDS));
 
                     Notification::make()->success()->title(__('email-composer::theme.notifications.default_restored'))->send();
                 }),
@@ -85,7 +87,7 @@ class ManageEmailTheme extends Page
 
     public function form(Schema $schema): Schema
     {
-        $readOnly = ! EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record);
+        $readOnly = ! $this->canUpdate();
 
         return $schema
             ->components([
@@ -123,10 +125,7 @@ class ManageEmailTheme extends Page
 
     public function save(): void
     {
-        abort_unless(
-            EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record),
-            403,
-        );
+        abort_unless($this->canUpdate(), 403);
 
         $state = [...$this->form->getState()];
         $state['logo_url'] ??= null;
@@ -154,6 +153,11 @@ class ManageEmailTheme extends Page
 
     public static function canAccess(): bool
     {
-        return EmailComposer::userCan(Filament::auth()->user(), 'view-theme', EmailTheme::current());
+        return Gate::allows('view', EmailTheme::current());
+    }
+
+    protected function canUpdate(): bool
+    {
+        return Gate::allows('update', $this->record);
     }
 }
