@@ -16,7 +16,10 @@ class PublishDraft
 {
     use LocatesPublishedFiles;
 
-    public function __construct(protected ConfigService $config) {}
+    public function __construct(
+        protected ConfigService $config,
+        protected RenderDraft $renderDraft,
+    ) {}
 
     /** @return array<string, string> the { locale: storage-relative path } map, also saved on the draft */
     public function __invoke(EmailDraft $draft): array
@@ -27,7 +30,7 @@ class PublishDraft
         $paths = [];
         foreach ($this->localesFor($draft) as $locale) {
             $path = "{$directory}/{$locale}.txt";
-            $disk->put($path, $draft->renderFor($locale), [
+            $disk->put($path, ($this->renderDraft)($draft, $locale), [
                 'visibility' => 'private',
                 'ContentType' => 'text/plain; charset=UTF-8',
             ]);

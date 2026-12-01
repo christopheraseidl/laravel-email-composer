@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Http\Controllers;
 
 use Carbon\Carbon;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Actions\Feedback\StoreReviewFeedback;
 use CSeidl\EmailComposer\Http\Requests\StoreReviewFeedbackRequest;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -17,7 +18,11 @@ use Illuminate\Http\Response;
  */
 class ReviewController
 {
-    public function __construct(protected ConfigService $config) {}
+    public function __construct(
+        protected ConfigService $config,
+        protected RenderDraft $renderDraft,
+        protected StoreReviewFeedback $storeReviewFeedback,
+    ) {}
 
     public function show(Request $request, EmailDraft $draft): Response
     {
@@ -33,14 +38,14 @@ class ReviewController
             'locale' => $locale,
             'localeLinks' => $localeLinks,
             'subject' => $draft->subjectFor($locale),
-            'html' => $draft->renderFor($locale),
+            'html' => ($this->renderDraft)($draft, $locale),
             'action' => $request->fullUrl(),
         ]);
     }
 
     public function store(StoreReviewFeedbackRequest $request, EmailDraft $draft): RedirectResponse
     {
-        app(StoreReviewFeedback::class)($draft, $request->validated());
+        ($this->storeReviewFeedback)($draft, $request->validated());
 
         $locale = $this->locale($request);
 

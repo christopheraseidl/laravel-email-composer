@@ -2,6 +2,8 @@
 
 namespace CSeidl\EmailComposer\Mail;
 
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Unsubscribe\UnsubscribeLink;
@@ -43,7 +45,8 @@ class ComposedEmail extends Mailable
 
     public function content(): Content
     {
-        $body = $this->draft->publishedHtml($this->draftLocale) ?? $this->draft->renderFor($this->draftLocale);
+        $body = app(ReadPublishedDraft::class)($this->draft, $this->draftLocale)
+            ?? app(RenderDraft::class)($this->draft, $this->draftLocale);
         $viewInBrowserUrl = $this->draft->viewInBrowserUrl($this->draftLocale);
 
         $text = (new HtmlToText)->convert($body)."\n\n"

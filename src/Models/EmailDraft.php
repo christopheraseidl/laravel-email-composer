@@ -3,13 +3,14 @@
 namespace CSeidl\EmailComposer\Models;
 
 use Carbon\Carbon;
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Database\Factories\EmailDraftFactory;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Templates\FileTemplate;
-use CSeidl\EmailComposer\Templates\TemplateRenderer;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -192,10 +193,7 @@ class EmailDraft extends Model
     /** The published file's contents, or null when there is no file for the locale or it is missing. */
     public function publishedHtml(string $locale): ?string
     {
-        $path = $this->publicFileFor($locale);
-        $disk = EmailComposer::config()->storage();
-
-        return $path !== null && $disk->exists($path) ? $disk->get($path) : null;
+        return app(ReadPublishedDraft::class)($this, $locale);
     }
 
     /**
@@ -248,15 +246,10 @@ class EmailDraft extends Model
         return null;
     }
 
+    /** @throws MissingTemplate when the draft has no template */
     public function renderFor(string $locale): string
     {
-        $template = $this->resolveTemplate();
-
-        if (! $template) {
-            throw MissingTemplate::for($this);
-        }
-
-        return app(TemplateRenderer::class)->render($template, $this->placeholderValues($locale), $locale);
+        return app(RenderDraft::class)($this, $locale);
     }
 
     /**
