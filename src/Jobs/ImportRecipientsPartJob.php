@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Jobs;
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Generator;
 use Illuminate\Bus\Batchable;
@@ -47,7 +48,7 @@ class ImportRecipientsPartJob implements ShouldBeEncrypted, ShouldQueue
         // Rejection reasons are cached as text, so they take the importing user's locale.
         $this->withLocale($this->locale ?? app()->getLocale(), function () use ($import) {
             $list = $this->listId === null ? null : (RecipientList::find($this->listId)
-                ?? throw new \DomainException(__('email-composer::import.notifications.missing_list')));
+                ?? throw InvalidImport::for('missing_list'));
 
             Cache::put(
                 ImportRecipientsJob::resultKey($this->importId, $this->part),

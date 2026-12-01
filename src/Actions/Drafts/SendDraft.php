@@ -4,6 +4,8 @@ namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Collection;
@@ -19,21 +21,20 @@ class SendDraft
     /** @internal */
     public function __construct(protected QueueSends $queueSends) {}
 
-    /** @throws \DomainException when the draft is not approved, its audience is empty or its list is gone, or another send claimed it */
+    /**
+     * @throws InvalidDraftStatus when the draft is not approved, or another send claimed it
+     * @throws NoRecipients when its audience is empty or its list is gone
+     */
     public function __invoke(EmailDraft $draft): void
     {
         if ($draft->status !== EmailDraftStatus::Approved) {
-            throw new \DomainException(__('email-composer::drafts.notifications.cannot_send', [
-                'id' => $draft->id,
-                'status' => $draft->status->label(),
-                'expected' => EmailDraftStatus::Approved->label(),
-            ]));
+            throw InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved);
         }
 
         $recipientIds = $this->audienceIds($draft);
 
         if ($recipientIds->isEmpty()) {
-            throw new \DomainException(__('email-composer::drafts.notifications.no_recipients', ['id' => $draft->id]));
+            throw NoRecipients::for($draft, 'no_recipients');
         }
 
         $claimed = EmailDraft::whereKey($draft->getKey())
@@ -41,7 +42,7 @@ class SendDraft
             ->update(['status' => EmailDraftStatus::Sending]);
 
         if ($claimed === 0) {
-            throw new \DomainException(__('email-composer::drafts.notifications.already_sending', ['id' => $draft->id]));
+            throw InvalidDraftStatus::for($draft, 'already_sending');
         }
 
         $draft->status = EmailDraftStatus::Sending;
@@ -63,7 +64,7 @@ class SendDraft
     protected function audienceIds(EmailDraft $draft): Collection
     {
         $query = $draft->audienceQuery()
-            ?? throw new \DomainException(__('email-composer::drafts.notifications.list_missing', ['id' => $draft->id]));
+            ?? throw NoRecipients::for($draft, 'list_missing');
 
         return $query->pluck((new Recipient)->getQualifiedKeyName());
     }

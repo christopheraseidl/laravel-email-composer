@@ -6,6 +6,8 @@ use Closure;
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SummarizeSend;
 use CSeidl\EmailComposer\Data\SendSummary;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Services\ConfigService;
 use CSeidl\EmailComposer\Templates\TemplateRegistry;
@@ -51,13 +53,13 @@ class EmailComposer
         return app(TemplateRegistry::class);
     }
 
-    /** @throws \DomainException see SendDraft::__invoke() */
+    /** @throws InvalidDraftStatus|NoRecipients see SendDraft::__invoke() */
     public static function send(EmailDraft $draft): void
     {
         app(SendDraft::class)($draft);
     }
 
-    /** @throws \DomainException see SummarizeSend::__invoke() */
+    /** @throws NoRecipients see SummarizeSend::__invoke() */
     public static function dryRun(EmailDraft $draft): SendSummary
     {
         return app(SummarizeSend::class)($draft);

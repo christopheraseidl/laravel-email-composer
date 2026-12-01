@@ -9,6 +9,8 @@ use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\EditEmailDraft;
 use CSeidl\EmailComposer\Jobs\SendEmailJob;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -95,7 +97,10 @@ it('refuses a draft that is not approved', function (EmailDraftStatus $status) {
     $draft = EmailDraft::factory()->create(['status' => $status]);
     $draft->recipients()->attach(Recipient::factory()->create());
 
-    expect(fn () => app(SendDraft::class)($draft))->toThrow(DomainException::class);
+    expect(fn () => app(SendDraft::class)($draft))->toThrow(
+        InvalidDraftStatus::class,
+        "Cannot send draft #{$draft->id}: status is '{$status->label()}', expected 'Approved'.",
+    );
 
     Queue::assertNothingPushed();
 })->with([
@@ -123,7 +128,7 @@ it('refuses a second dispatch of a draft that is already sending', function () {
     app(SendDraft::class)($draft);
 
     expect(fn () => app(SendDraft::class)($stale))
-        ->toThrow(DomainException::class, 'already sending or sent');
+        ->toThrow(InvalidDraftStatus::class, 'already sending or sent');
 
     Queue::assertPushed(SendEmailJob::class, 1);
 });
@@ -192,7 +197,7 @@ it('refuses a draft with no recipients', function () {
     Queue::fake();
 
     expect(fn () => app(SendDraft::class)(EmailDraft::factory()->approved()->create()))
-        ->toThrow(DomainException::class, 'no recipients');
+        ->toThrow(NoRecipients::class, 'no recipients');
 
     Queue::assertNothingPushed();
 });
@@ -284,7 +289,7 @@ it('refuses a list draft whose list was deleted', function (bool $force) {
     $force ? $list->forceDelete() : $list->delete();
 
     expect(fn () => app(SendDraft::class)($draft->fresh()))
-        ->toThrow(DomainException::class, 'recipient list no longer exists');
+        ->toThrow(NoRecipients::class, 'recipient list no longer exists');
 
     Queue::assertNothingPushed();
     expect($draft->fresh()->status)->toBe(EmailDraftStatus::Approved);
@@ -298,7 +303,7 @@ it('refuses an all draft when there are no recipients', function () {
     $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
 
     expect(fn () => app(SendDraft::class)($draft))
-        ->toThrow(DomainException::class, 'no recipients');
+        ->toThrow(NoRecipients::class, 'no recipients');
 
     Queue::assertNothingPushed();
 });

@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Filament\Resources\Recipients\Pages\ListRecipients;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsJob;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsPartJob;
@@ -136,6 +137,15 @@ it('notifies the user when the list was deleted before the job ran', function ()
     ])
         ->and(Recipient::count())->toBe(0)
         ->and(Storage::disk('local')->exists('upload.csv'))->toBeFalse();
+});
+
+it('refuses a part whose list was deleted', function () {
+    $list = RecipientList::factory()->create();
+    $job = new ImportRecipientsPartJob('import', 0, '', $list->id);
+    $list->forceDelete();
+
+    expect(fn () => $job->handle(app(ImportRecipients::class)))
+        ->toThrow(InvalidImport::class, 'The recipient list no longer exists.');
 });
 
 it('notifies the user and deletes the upload when splitting throws', function () {

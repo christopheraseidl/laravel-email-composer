@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
 use CSeidl\EmailComposer\Data\ImportResult;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Support\CsvReader;
@@ -158,7 +159,7 @@ it('rejects a file without an email column', function (string $contents) {
 })->with([
     'no email column' => "name,locale\nAda,en\n",
     'empty file' => '',
-])->throws(DomainException::class, 'no email column');
+])->throws(InvalidImport::class, 'no email column');
 
 it('reads cells saved as Windows-1252, as Excel on Windows saves them', function () {
     $result = importCsv("email,name,poblaci\xF3n\nada@example.com,Jos\xE9,Logro\xF1o\ngrace@example.com,Nu\xF1o,\n");

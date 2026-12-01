@@ -3,6 +3,8 @@
 use CSeidl\EmailComposer\Actions\Drafts\RetryDeliveries;
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\SendFailure;
@@ -169,7 +171,7 @@ it('refuses a draft that has not been sent', function (string $state) {
     $recipient = deliveryIn($draft, 'failed');
 
     expect(fn () => app(RetryDeliveries::class)($draft, [$recipient->id]))
-        ->toThrow(DomainException::class, "Cannot retry draft #{$draft->id}: status is");
+        ->toThrow(InvalidDraftStatus::class, "Cannot retry draft #{$draft->id}: status is");
 
     expect(retryRow($draft, $recipient)->delivery_status)->toBe('failed')
         ->and($draft->fresh()->status)->toBe($draft->status);
@@ -181,7 +183,7 @@ it('refuses a choice with no failed recipients', function () {
     deliveryIn($draft, 'failed');
 
     expect(fn () => app(RetryDeliveries::class)($draft, [$sent->id]))
-        ->toThrow(DomainException::class, 'none of the chosen recipients failed');
+        ->toThrow(NoRecipients::class, "Cannot retry draft #{$draft->id}: none of the chosen recipients failed");
 
     expect($draft->fresh()->status)->toBe(EmailDraftStatus::Sent)
         ->and(DB::table('jobs')->count())->toBe(0);

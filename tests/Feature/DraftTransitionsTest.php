@@ -1,10 +1,13 @@
 <?php
 
 use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
+use CSeidl\EmailComposer\Actions\Drafts\MarkDraftCancelled;
 use CSeidl\EmailComposer\Actions\Drafts\MarkDraftSent;
 use CSeidl\EmailComposer\Actions\Drafts\ReturnDraftToDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Illuminate\Support\Facades\Storage;
 use Orchestra\Testbench\Factories\UserFactory;
@@ -80,7 +83,19 @@ it('unpublishes an approved draft returned to draft', function () {
     expect($draft->fresh()->public_files)->toBeNull();
 });
 
-it('rejects an invalid transition', function (string $state, string $action) {
+it('refuses to approve a draft with no template', function () {
+    $draft = EmailDraft::factory()->underReview()->create([
+        'email_template_id' => null,
+        'template_key' => null,
+    ]);
+
+    expect(fn () => app(ApproveDraft::class)($draft, UserFactory::new()->create()))
+        ->toThrow(MissingTemplate::class, "Draft #{$draft->id} has no resolvable template.");
+
+    expect($draft->fresh()->status)->toBe(EmailDraftStatus::UnderReview);
+});
+
+it('rejects an invalid transition', function (string $state, string $action, string $message) {
     $draft = $state === 'draft'
         ? EmailDraft::factory()->create()
         : EmailDraft::factory()->{$state}()->create();
@@ -89,17 +104,18 @@ it('rejects an invalid transition', function (string $state, string $action) {
         ? fn () => app($action)($draft, UserFactory::new()->create())
         : fn () => app($action)($draft);
 
-    expect($call)->toThrow(DomainException::class);
+    expect($call)->toThrow(InvalidDraftStatus::class, sprintf($message, $draft->id));
 })->with([
-    'approve while in draft' => ['draft', ApproveDraft::class],
-    'mark sent while in draft' => ['draft', MarkDraftSent::class],
-    'return a draft to draft' => ['draft', ReturnDraftToDraft::class],
-    'submit while under review' => ['underReview', SubmitDraft::class],
-    'mark sent while under review' => ['underReview', MarkDraftSent::class],
-    'submit while approved' => ['approved', SubmitDraft::class],
-    'return a sending draft to draft' => ['sending', ReturnDraftToDraft::class],
-    'return a sent draft to draft' => ['sent', ReturnDraftToDraft::class],
-    'mark an approved draft sent' => ['approved', MarkDraftSent::class],
-    'mark an already sent draft sent' => ['sent', MarkDraftSent::class],
-    'submit a sent draft' => ['sent', SubmitDraft::class],
+    'approve while in draft' => ['draft', ApproveDraft::class, 'Cannot approve draft #%d:'],
+    'mark sent while in draft' => ['draft', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
+    'return a draft to draft' => ['draft', ReturnDraftToDraft::class, 'Cannot return draft #%d to draft:'],
+    'submit while under review' => ['underReview', SubmitDraft::class, 'Cannot submit draft #%d:'],
+    'mark sent while under review' => ['underReview', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
+    'submit while approved' => ['approved', SubmitDraft::class, 'Cannot submit draft #%d:'],
+    'return a sending draft to draft' => ['sending', ReturnDraftToDraft::class, 'Cannot return draft #%d to draft:'],
+    'return a sent draft to draft' => ['sent', ReturnDraftToDraft::class, 'Cannot return draft #%d to draft:'],
+    'mark an approved draft sent' => ['approved', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
+    'mark an already sent draft sent' => ['sent', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
+    'mark an approved draft cancelled' => ['approved', MarkDraftCancelled::class, 'Cannot mark draft #%d as cancelled:'],
+    'submit a sent draft' => ['sent', SubmitDraft::class, 'Cannot submit draft #%d:'],
 ]);

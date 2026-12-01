@@ -4,6 +4,7 @@ namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Data\SendSummary;
 use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 
@@ -15,11 +16,11 @@ use CSeidl\EmailComposer\Models\Recipient;
  */
 class SummarizeSend
 {
-    /** @throws \DomainException when the draft's list no longer exists */
+    /** @throws NoRecipients when the draft's list no longer exists */
     public function __invoke(EmailDraft $draft): SendSummary
     {
         $query = $draft->audienceQuery()
-            ?? throw new \DomainException(__('email-composer::drafts.notifications.summary_list_missing', ['id' => $draft->id]));
+            ?? throw NoRecipients::for($draft, 'summary_list_missing');
 
         $recipient = new Recipient;
         $unsubscribedAt = $recipient->qualifyColumn('unsubscribed_at');
