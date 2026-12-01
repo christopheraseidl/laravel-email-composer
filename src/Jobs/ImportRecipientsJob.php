@@ -3,13 +3,14 @@
 namespace CSeidl\EmailComposer\Jobs;
 
 use Closure;
+use CSeidl\EmailComposer\Actions\Recipients\PruneStaleImportUploads;
+use CSeidl\EmailComposer\Actions\Recipients\SplitImportFile;
 use CSeidl\EmailComposer\Contracts\ImportNotifierInterface;
 use CSeidl\EmailComposer\Data\ImportResult;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Services\ConfigService;
-use CSeidl\EmailComposer\Support\CsvReader;
 use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -27,24 +28,14 @@ use Throwable;
  * worker's timeout, imports them as a batch, and reports the totals to the
  * user through ImportNotifierInterface.
  *
- * Rows go to a part by a hash of their email, so every row for one email
- * lands in the same part in file order: the last one still wins, and no two
- * parts race to create the same recipient.
- *
  * @final
  */
 class ImportRecipientsJob implements ShouldQueue
 {
     use Queueable;
 
-    /** Raw JSON per part; stays under SQS's 1 MiB once serialized and encrypted. */
-    public const MAX_PART_BYTES = 256 * 1024;
-
     /** Seconds the parts' results wait in the cache for the report. */
     public const RESULT_TTL = 7 * 24 * 60 * 60;
-
-    /** Uploads older than this are left over from imports that never ran. */
-    protected const STALE_UPLOAD_SECONDS = 24 * 60 * 60;
 
     /** A retry would split and import the file again. */
     public int $tries = 1;
@@ -74,16 +65,24 @@ class ImportRecipientsJob implements ShouldQueue
     }
 
     /** @internal */
-    public function handle(CsvReader $reader, ImportNotifierInterface $notifier, ConfigService $config): void
-    {
-        static::inLocale($this->locale, fn () => $this->import($reader, $notifier, $config));
+    public function handle(
+        SplitImportFile $split,
+        PruneStaleImportUploads $pruneStaleUploads,
+        ImportNotifierInterface $notifier,
+        ConfigService $config,
+    ): void {
+        static::inLocale($this->locale, fn () => $this->import($split, $pruneStaleUploads, $notifier, $config));
     }
 
-    protected function import(CsvReader $reader, ImportNotifierInterface $notifier, ConfigService $config): void
-    {
-        $disk = $config->storage();
-        $this->pruneStaleUploads($disk, $config->importsPath());
+    protected function import(
+        SplitImportFile $split,
+        PruneStaleImportUploads $pruneStaleUploads,
+        ImportNotifierInterface $notifier,
+        ConfigService $config,
+    ): void {
+        $pruneStaleUploads($this->path);
 
+        $disk = $config->storage();
         $local = tempnam(sys_get_temp_dir(), 'email-composer-import-')
             ?: throw new \RuntimeException('Cannot create a temporary file for the import.');
 
@@ -93,7 +92,7 @@ class ImportRecipientsJob implements ShouldQueue
             }
 
             $this->copyToLocal($disk, $local);
-            $parts = $this->split($reader, $local, $config->importRowsPerPart());
+            $parts = $split($local, $config->importRowsPerPart());
         } catch (InvalidImport $e) {
             $user = static::user($this->userId);
 
@@ -138,6 +137,8 @@ class ImportRecipientsJob implements ShouldQueue
 
     /**
      * Handle an unexpected error before the parts are dispatched.
+     *
+     * @internal
      */
     public function failed(Throwable $e): void
     {
@@ -176,69 +177,7 @@ class ImportRecipientsJob implements ShouldQueue
         return "email-composer:import:{$importId}:{$part}";
     }
 
-    /**
-     * Route the rows into parts, one JSON line per row.
-     *
-     * @return array<int, string> part number to its JSON lines
-     *
-     * @throws InvalidImport when the file has no email column
-     */
-    protected function split(CsvReader $reader, string $local, int $rowsPerPart): array
-    {
-        $rows = $bytes = 0;
-
-        foreach ($reader->rows($local, ['email']) as $line => $cells) {
-            $rows++;
-            $bytes += strlen(json_encode([$line, $cells], JSON_THROW_ON_ERROR)) + 1;
-        }
-
-        $parts = (int) max(
-            ceil($rows / $rowsPerPart),
-            ceil($bytes / self::MAX_PART_BYTES),
-        );
-
-        if ($parts === 0) {
-            return [];
-        }
-
-        $handles = [];
-
-        try {
-            foreach (range(0, $parts - 1) as $part) {
-                $handles[$part] = tmpfile() ?: throw new \RuntimeException('Cannot create a temporary file for the import.');
-            }
-
-            foreach ($reader->rows($local, ['email']) as $line => $cells) {
-                $part = isset($cells['email'])
-                    ? crc32(mb_strtolower($cells['email'])) % $parts
-                    : $line % $parts;
-
-                fwrite($handles[$part], json_encode([$line, $cells], JSON_THROW_ON_ERROR)."\n");
-            }
-
-            return array_map(function ($handle) {
-                rewind($handle);
-
-                return (string) stream_get_contents($handle);
-            }, $handles);
-        } finally {
-            array_map(fclose(...), $handles);
-        }
-    }
-
-    /** Delete uploads left behind by imports that were lost before they ran. */
-    protected function pruneStaleUploads(Filesystem $disk, string $importsPath): void
-    {
-        $cutoff = now()->getTimestamp() - self::STALE_UPLOAD_SECONDS;
-
-        foreach ($disk->files($importsPath) as $file) {
-            if ($file !== $this->path && $disk->lastModified($file) < $cutoff) {
-                $disk->delete($file);
-            }
-        }
-    }
-
-    /** The reader uses SplFileObject, which needs a local path. */
+    /** CsvReader uses SplFileObject, which needs a local path. */
     protected function copyToLocal(Filesystem $disk, string $local): void
     {
         $stream = $disk->readStream($this->path)
