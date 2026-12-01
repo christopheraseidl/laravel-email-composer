@@ -4,7 +4,6 @@ namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SummarizeSend;
-use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -34,11 +33,9 @@ class SendDraftAction
             ->authorize(fn ($record) => Gate::allows('send', $record));
     }
 
-    // Only approved drafts can be sent, so other rows skip the audience query.
     protected static function lacksAudience(EmailDraft $draft): bool
     {
-        return $draft->status === EmailDraftStatus::Approved
-            && ! $draft->hasAudience();
+        return ! $draft->hasAudience();
     }
 
     // Filament evaluates the description only while the modal is mounted.

@@ -2,7 +2,6 @@
 
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
-use CSeidl\EmailComposer\Actions\Drafts\Concerns\AssertsDraftStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\MissingTemplate;
@@ -14,8 +13,6 @@ use Illuminate\Contracts\Auth\Authenticatable;
  */
 class ApproveDraft
 {
-    use AssertsDraftStatus;
-
     /** @internal */
     public function __construct(protected PublishDraft $publishDraft) {}
 
@@ -25,7 +22,7 @@ class ApproveDraft
      */
     public function __invoke(EmailDraft $draft, Authenticatable $approver): void
     {
-        $this->assertStatus($draft, EmailDraftStatus::UnderReview, 'cannot_approve');
+        throw_unless($draft->canBeApproved(), InvalidDraftStatus::for($draft, 'cannot_approve', EmailDraftStatus::UnderReview));
 
         if (! $draft->resolveTemplate()) {
             throw MissingTemplate::for($draft);

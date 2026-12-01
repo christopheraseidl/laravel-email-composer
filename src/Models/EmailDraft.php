@@ -73,6 +73,7 @@ class EmailDraft extends Model
     ];
 
     protected $attributes = [
+        'status' => 'draft',
         'audience' => 'selected',
     ];
 
@@ -308,6 +309,56 @@ class EmailDraft extends Model
             EmailDraftStatus::Sending,
             EmailDraftStatus::Sent,
         ], true);
+    }
+
+    public function canBeEdited(): bool
+    {
+        return $this->status === EmailDraftStatus::Draft;
+    }
+
+    public function canBeSubmitted(): bool
+    {
+        return $this->status === EmailDraftStatus::Draft;
+    }
+
+    public function canBeApproved(): bool
+    {
+        return $this->status === EmailDraftStatus::UnderReview;
+    }
+
+    public function canBeReviewed(): bool
+    {
+        return $this->status === EmailDraftStatus::UnderReview;
+    }
+
+    public function canBeSent(): bool
+    {
+        return $this->status === EmailDraftStatus::Approved;
+    }
+
+    public function canBeCancelled(): bool
+    {
+        return $this->status === EmailDraftStatus::Sending;
+    }
+
+    public function canBeResumed(): bool
+    {
+        return $this->status === EmailDraftStatus::Cancelled;
+    }
+
+    public function canBeRetried(): bool
+    {
+        return $this->status->hasStartedSending();
+    }
+
+    public function canBeTested(): bool
+    {
+        return $this->status !== EmailDraftStatus::Sent;
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return ! $this->status->hasStartedSending();
     }
 
     /** @param Builder<self> $query */

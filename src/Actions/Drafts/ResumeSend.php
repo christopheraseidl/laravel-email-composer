@@ -26,9 +26,7 @@ class ResumeSend
      */
     public function __invoke(EmailDraft $draft): int
     {
-        if ($draft->status !== EmailDraftStatus::Cancelled) {
-            throw InvalidDraftStatus::for($draft, 'cannot_resume', EmailDraftStatus::Cancelled);
-        }
+        throw_unless($draft->canBeResumed(), InvalidDraftStatus::for($draft, 'cannot_resume', EmailDraftStatus::Cancelled));
 
         $recipientIds = $draft->deliveries()->unreached()->pluck('recipient_id')->all();
 

@@ -145,6 +145,19 @@ it('gates a transition action on the draft status', function (string $action, st
     'resume' => ['resume', 'send-draft', ['cancelled']],
 ]);
 
+it('denies a step without its ability', function (string $action, string $ability, string $state) {
+    EmailComposer::resolveAbilityUsing(fn ($user, $granted) => $granted !== $ability);
+
+    expect(UserFactory::new()->create()->can($action, draftInState($state)))->toBeFalse();
+})->with([
+    'submit' => ['submit', 'submit-draft', 'draft'],
+    'approve' => ['approve', 'approve-draft', 'underReview'],
+    'share' => ['share', 'share-draft', 'underReview'],
+    'send' => ['send', 'send-draft', 'approved'],
+    'cancel' => ['cancel', 'send-draft', 'sending'],
+    'force delete' => ['forceDelete', 'force-delete-draft', 'draft'],
+]);
+
 it('denies deleting or force deleting a cancelled draft', function (string $action, string $ability) {
     grantAbilities([$ability]);
 
@@ -177,14 +190,16 @@ it('forwards the draft to the resolver for per-model abilities', function () {
 
     $user = UserFactory::new()->create();
     $draft = EmailDraft::factory()->create();
+    $underReview = EmailDraft::factory()->underReview()->create();
+    $approved = EmailDraft::factory()->approved()->create();
 
     $user->can('update', $draft);
     $user->can('delete', $draft);
     $user->can('submit', $draft);
-    $user->can('approve', $draft);
-    $user->can('returnToDraft', $draft);
-    $user->can('share', $draft);
-    $user->can('send', $draft);
+    $user->can('approve', $underReview);
+    $user->can('returnToDraft', $underReview);
+    $user->can('share', $underReview);
+    $user->can('send', $approved);
     $user->can('sendTest', $draft);
     $user->can('restore', $draft);
     $user->can('forceDelete', $draft);
@@ -192,9 +207,9 @@ it('forwards the draft to the resolver for per-model abilities', function () {
     expect($captured['update-draft'])->toBe($draft);
     expect($captured['delete-draft'])->toBe($draft);
     expect($captured['submit-draft'])->toBe($draft);
-    expect($captured['approve-draft'])->toBe($draft);
-    expect($captured['share-draft'])->toBe($draft);
-    expect($captured['send-draft'])->toBe($draft);
+    expect($captured['approve-draft'])->toBe($underReview);
+    expect($captured['share-draft'])->toBe($underReview);
+    expect($captured['send-draft'])->toBe($approved);
     expect($captured['test-draft'])->toBe($draft);
     expect($captured['restore-draft'])->toBe($draft);
     expect($captured['force-delete-draft'])->toBe($draft);

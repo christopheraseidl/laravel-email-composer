@@ -2,7 +2,6 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
-use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\RelationManagers\FeedbackRelationManager;
 use CSeidl\EmailComposer\Models\DraftFeedback;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -26,7 +25,7 @@ class AddFeedbackAction
             ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
             ->color('gray')
             // Matches the review page, which takes feedback only under review.
-            ->authorize(fn (EmailDraft $record) => $record->status === EmailDraftStatus::UnderReview
+            ->authorize(fn (EmailDraft $record) => $record->canBeReviewed()
                 && Gate::allows('create', DraftFeedback::class))
             ->modalHeading(__('email-composer::drafts.actions.add_feedback'))
             ->modalDescription(__('email-composer::drafts.helpers.add_feedback'))

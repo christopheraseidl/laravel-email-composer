@@ -30,9 +30,7 @@ class RetryDeliveries
     {
         // With the draft row locked, so QueueSends never marks it sent while the rows are reset.
         $reset = $draft->getConnection()->transaction(function () use ($draft, $recipientIds) {
-            if (! $draft->refreshForUpdate()->status->hasStartedSending()) {
-                throw InvalidDraftStatus::for($draft, 'cannot_retry');
-            }
+            throw_unless($draft->refreshForUpdate()->canBeRetried(), InvalidDraftStatus::for($draft, 'cannot_retry'));
 
             $reset = $draft->deliveries()
                 ->whereIn('recipient_id', $recipientIds)

@@ -3,7 +3,6 @@
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
 use CSeidl\EmailComposer\Actions\Drafts\ResumeSend;
-use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -22,7 +21,7 @@ class ResumeSendAction
             ->icon(Heroicon::OutlinedPlayCircle)
             ->requiresConfirmation()
             ->modalDescription(fn (EmailDraft $record) => trans_choice('email-composer::drafts.confirmations.resume_send', static::unreached($record)))
-            ->visible(fn (EmailDraft $record) => $record->status === EmailDraftStatus::Cancelled && static::unreached($record) > 0)
+            ->visible(fn (EmailDraft $record) => $record->canBeResumed() && static::unreached($record) > 0)
             ->action(fn (EmailDraft $record) => NotifiesDomainErrors::run(
                 fn () => app(ResumeSend::class)($record),
                 __('email-composer::drafts.notifications.not_resumed'),

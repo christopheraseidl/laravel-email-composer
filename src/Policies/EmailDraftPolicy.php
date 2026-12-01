@@ -3,7 +3,6 @@
 namespace CSeidl\EmailComposer\Policies;
 
 use CSeidl\EmailComposer\EmailComposer;
-use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Illuminate\Contracts\Auth\Authenticatable;
 
@@ -46,11 +45,7 @@ class EmailDraftPolicy
      */
     public function update(Authenticatable $user, EmailDraft $draft): bool
     {
-        if ($draft->status !== EmailDraftStatus::Draft) {
-            return false;
-        }
-
-        return EmailComposer::userCan($user, 'update-draft', $draft);
+        return $draft->canBeEdited() && EmailComposer::userCan($user, 'update-draft', $draft);
     }
 
     /**
@@ -58,11 +53,7 @@ class EmailDraftPolicy
      */
     public function delete(Authenticatable $user, EmailDraft $draft): bool
     {
-        if ($draft->status->hasStartedSending()) {
-            return false;
-        }
-
-        return EmailComposer::userCan($user, 'delete-draft', $draft);
+        return $draft->canBeDeleted() && EmailComposer::userCan($user, 'delete-draft', $draft);
     }
 
     /**
@@ -70,8 +61,7 @@ class EmailDraftPolicy
      */
     public function submit(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'submit-draft', $draft)
-            && $draft->status === EmailDraftStatus::Draft;
+        return $draft->canBeSubmitted() && EmailComposer::userCan($user, 'submit-draft', $draft);
     }
 
     /**
@@ -79,8 +69,7 @@ class EmailDraftPolicy
      */
     public function approve(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'approve-draft', $draft)
-            && $draft->status === EmailDraftStatus::UnderReview;
+        return $draft->canBeApproved() && EmailComposer::userCan($user, 'approve-draft', $draft);
     }
 
     /**
@@ -88,8 +77,7 @@ class EmailDraftPolicy
      */
     public function returnToDraft(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'approve-draft', $draft)
-            && $draft->canReturnToDraft();
+        return $draft->canReturnToDraft() && EmailComposer::userCan($user, 'approve-draft', $draft);
     }
 
     /**
@@ -97,8 +85,7 @@ class EmailDraftPolicy
      */
     public function share(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'share-draft', $draft)
-            && $draft->status === EmailDraftStatus::UnderReview;
+        return $draft->canBeReviewed() && EmailComposer::userCan($user, 'share-draft', $draft);
     }
 
     /**
@@ -106,8 +93,7 @@ class EmailDraftPolicy
      */
     public function sendTest(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'test-draft', $draft)
-            && $draft->status !== EmailDraftStatus::Sent;
+        return $draft->canBeTested() && EmailComposer::userCan($user, 'test-draft', $draft);
     }
 
     /**
@@ -115,8 +101,7 @@ class EmailDraftPolicy
      */
     public function send(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'send-draft', $draft)
-            && $draft->status === EmailDraftStatus::Approved;
+        return $draft->canBeSent() && EmailComposer::userCan($user, 'send-draft', $draft);
     }
 
     /**
@@ -124,8 +109,7 @@ class EmailDraftPolicy
      */
     public function cancel(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'send-draft', $draft)
-            && $draft->status === EmailDraftStatus::Sending;
+        return $draft->canBeCancelled() && EmailComposer::userCan($user, 'send-draft', $draft);
     }
 
     /**
@@ -133,8 +117,7 @@ class EmailDraftPolicy
      */
     public function retry(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'send-draft', $draft)
-            && $draft->status->hasStartedSending();
+        return $draft->canBeRetried() && EmailComposer::userCan($user, 'send-draft', $draft);
     }
 
     /**
@@ -142,8 +125,7 @@ class EmailDraftPolicy
      */
     public function resume(Authenticatable $user, EmailDraft $draft): bool
     {
-        return EmailComposer::userCan($user, 'send-draft', $draft)
-            && $draft->status === EmailDraftStatus::Cancelled;
+        return $draft->canBeResumed() && EmailComposer::userCan($user, 'send-draft', $draft);
     }
 
     /**
@@ -159,10 +141,6 @@ class EmailDraftPolicy
      */
     public function forceDelete(Authenticatable $user, EmailDraft $draft): bool
     {
-        if ($draft->status->hasStartedSending()) {
-            return false;
-        }
-
-        return EmailComposer::userCan($user, 'force-delete-draft', $draft);
+        return $draft->canBeDeleted() && EmailComposer::userCan($user, 'force-delete-draft', $draft);
     }
 }
