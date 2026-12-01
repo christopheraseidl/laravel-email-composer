@@ -9,12 +9,25 @@ use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\Contracts\ImportNotifierInterface;
 use CSeidl\EmailComposer\Filament\Notifications\FilamentImportNotifier;
 use CSeidl\EmailComposer\Mail\MailableSender;
+use CSeidl\EmailComposer\Models\DraftFeedback;
+use CSeidl\EmailComposer\Models\EmailDraft;
+use CSeidl\EmailComposer\Models\EmailTemplate;
+use CSeidl\EmailComposer\Models\EmailTheme;
+use CSeidl\EmailComposer\Models\Recipient;
+use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Notifications\NullImportNotifier;
+use CSeidl\EmailComposer\Policies\DraftFeedbackPolicy;
+use CSeidl\EmailComposer\Policies\EmailDraftPolicy;
+use CSeidl\EmailComposer\Policies\EmailTemplatePolicy;
+use CSeidl\EmailComposer\Policies\EmailThemePolicy;
+use CSeidl\EmailComposer\Policies\RecipientListPolicy;
+use CSeidl\EmailComposer\Policies\RecipientPolicy;
 use CSeidl\EmailComposer\Services\SendRateLimiter;
 use CSeidl\EmailComposer\Templates\TemplateRegistry;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Override;
 use Spatie\LaravelPackageTools\Package;
@@ -36,6 +49,16 @@ class EmailComposerServiceProvider extends PackageServiceProvider
         'create_email_composer_draft_recipient_table',
         'create_email_composer_send_failures_table',
         'create_email_composer_draft_feedback_table',
+    ];
+
+    /** Registered, not guessed: an app may replace Laravel's policy name guessing. */
+    protected const POLICIES = [
+        DraftFeedback::class => DraftFeedbackPolicy::class,
+        EmailDraft::class => EmailDraftPolicy::class,
+        EmailTemplate::class => EmailTemplatePolicy::class,
+        EmailTheme::class => EmailThemePolicy::class,
+        Recipient::class => RecipientPolicy::class,
+        RecipientList::class => RecipientListPolicy::class,
     ];
 
     #[Override]
@@ -67,6 +90,11 @@ class EmailComposerServiceProvider extends PackageServiceProvider
     #[Override]
     public function packageBooted(): void
     {
+        // An app's own provider boots later and can still replace these.
+        foreach (self::POLICIES as $model => $policy) {
+            Gate::policy($model, $policy);
+        }
+
         // One limiter holding every limit, read per send rather than at boot. An app may
         // register its own under the same name.
         RateLimiter::for(SendRateLimiter::NAME, function () {
