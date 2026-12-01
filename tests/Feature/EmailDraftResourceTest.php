@@ -16,6 +16,7 @@ use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Filament\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\Factories\UserFactory;
 
 use function Pest\Livewire\livewire;
@@ -83,6 +84,21 @@ it('shows resume only when a cancelled draft has recipients not reached', functi
     'cancelled with a failure' => [['sent', 'failed'], true],
     'cancelled after every send' => [['sent', 'skipped'], false],
 ]);
+
+it('counts the recipients not reached only for a cancelled draft', function (EmailDraftStatus $status) {
+    $draft = EmailDraft::factory()->create(['status' => $status]);
+    $draft->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => 'cancelled']);
+    $counts = 0;
+    DB::listen(function ($query) use (&$counts) {
+        if (str_starts_with($query->sql, 'select count(*)') && str_contains($query->sql, 'email_composer_draft_recipient')) {
+            $counts++;
+        }
+    });
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()]);
+
+    expect($counts > 0)->toBe($status === EmailDraftStatus::Cancelled);
+})->with(EmailDraftStatus::cases());
 
 it('hides resume without send-draft', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, string $ability) => $ability !== 'send-draft');

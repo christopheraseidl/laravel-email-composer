@@ -39,11 +39,7 @@ class DeliveriesRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return $ownerRecord instanceof EmailDraft
-            && in_array($ownerRecord->status, [
-                EmailDraftStatus::Sending,
-                EmailDraftStatus::Sent,
-                EmailDraftStatus::Cancelled,
-            ], true)
+            && $ownerRecord->status->hasStartedSending()
             && Gate::allows('view', $ownerRecord);
     }
 

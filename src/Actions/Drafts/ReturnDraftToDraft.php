@@ -17,9 +17,7 @@ class ReturnDraftToDraft
     /** @throws InvalidDraftStatus when the draft is a draft, sending or sent */
     public function __invoke(EmailDraft $draft): void
     {
-        if (! $draft->canReturnToDraft()) {
-            throw InvalidDraftStatus::for($draft, 'cannot_return');
-        }
+        throw_unless($draft->canReturnToDraft(), InvalidDraftStatus::for($draft, 'cannot_return'));
 
         $draft->update([
             'status' => EmailDraftStatus::Draft,

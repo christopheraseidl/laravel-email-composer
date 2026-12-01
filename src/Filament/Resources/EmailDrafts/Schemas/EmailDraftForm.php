@@ -118,7 +118,7 @@ class EmailDraftForm
                     ->visible(fn (Get $get) => static::audience($get) === EmailAudience::Selected),
             ])
             ->columns(1)
-            ->disabled(fn (?EmailDraft $record) => static::status($record) !== EmailDraftStatus::Draft);
+            ->disabled(fn (?EmailDraft $record) => $record !== null && ! $record->canBeEdited());
     }
 
     protected static function audience(Get $get): ?EmailAudience

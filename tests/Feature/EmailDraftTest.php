@@ -247,3 +247,22 @@ it('titles a draft with a translated placeholder when no subject resolves', func
 
     expect($draft->localized_subject)->toBe('Borrador sin título');
 });
+
+it('allows a step only in its statuses', function (string $method, array $allowed) {
+    foreach (EmailDraftStatus::cases() as $status) {
+        expect((new EmailDraft(['status' => $status]))->{$method}())
+            ->toBe(in_array($status, $allowed, true), "{$method}() on a {$status->value} draft");
+    }
+})->with([
+    'edit' => ['canBeEdited', [EmailDraftStatus::Draft]],
+    'submit' => ['canBeSubmitted', [EmailDraftStatus::Draft]],
+    'approve' => ['canBeApproved', [EmailDraftStatus::UnderReview]],
+    'review' => ['canBeReviewed', [EmailDraftStatus::UnderReview]],
+    'send' => ['canBeSent', [EmailDraftStatus::Approved]],
+    'cancel' => ['canBeCancelled', [EmailDraftStatus::Sending]],
+    'resume' => ['canBeResumed', [EmailDraftStatus::Cancelled]],
+    'retry' => ['canBeRetried', [EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Cancelled]],
+    'test' => ['canBeTested', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Sending, EmailDraftStatus::Cancelled]],
+    'delete' => ['canBeDeleted', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved]],
+    'return to draft' => ['canReturnToDraft', [EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Cancelled]],
+]);

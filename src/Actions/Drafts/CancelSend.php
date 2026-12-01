@@ -29,9 +29,7 @@ class CancelSend
     {
         // With the draft row locked, so a retry adds no rows while these are cancelled.
         $draft->getConnection()->transaction(function () use ($draft) {
-            if ($draft->refreshForUpdate()->status !== EmailDraftStatus::Sending) {
-                throw InvalidDraftStatus::for($draft, 'cannot_cancel', EmailDraftStatus::Sending);
-            }
+            throw_unless($draft->refreshForUpdate()->canBeCancelled(), InvalidDraftStatus::for($draft, 'cannot_cancel', EmailDraftStatus::Sending));
 
             $pending = $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending);
 

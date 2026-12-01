@@ -24,6 +24,20 @@ it('submits a draft for review', function () {
         ->submitted_at->not->toBeNull();
 });
 
+it('submits a draft created without a status', function () {
+    $draft = EmailDraft::create(['subject' => ['en' => 'Welcome'], 'placeholders' => []]);
+
+    app(SubmitDraft::class)($draft);
+
+    expect($draft->fresh()->status)->toBe(EmailDraftStatus::UnderReview);
+});
+
+it('refuses to return a draft created without a status', function () {
+    $draft = EmailDraft::create(['subject' => ['en' => 'Welcome'], 'placeholders' => []]);
+
+    expect(fn () => app(ReturnDraftToDraft::class)($draft))->toThrow(InvalidDraftStatus::class);
+});
+
 it('approves a draft under review', function () {
     $approver = UserFactory::new()->create();
     $draft = EmailDraft::factory()->underReview()->create();

@@ -27,9 +27,7 @@ class SendDraft
      */
     public function __invoke(EmailDraft $draft): void
     {
-        if ($draft->status !== EmailDraftStatus::Approved) {
-            throw InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved);
-        }
+        throw_unless($draft->canBeSent(), InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved));
 
         $recipientIds = $this->audienceIds($draft);
 
