@@ -2,6 +2,7 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions\Concerns\HasLocaleSelect;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -40,7 +41,7 @@ class PreviewDraftAction
         $locale = EmailComposer::config()->localeOrDefault($locale);
 
         try {
-            $html = $record->renderFor($locale);
+            $html = app(RenderDraft::class)($record, $locale);
             $error = null;
         } catch (\DomainException $e) {
             $html = null;
