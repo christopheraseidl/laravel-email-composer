@@ -6,6 +6,7 @@ use CSeidl\EmailComposer\Actions\Drafts\RetryDeliveries;
 use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions\NotifiesDomainErrors;
+use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\SendFailure;
@@ -20,7 +21,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -110,7 +111,7 @@ class DeliveriesRelationManager extends RelationManager
                     ->modalDescription(fn () => trans_choice('email-composer::drafts.confirmations.retry_failed', $this->failedQuery()->count()))
                     ->visible(fn () => $this->failedQuery()->exists())
                     ->authorize(fn () => Gate::allows('retry', $this->getOwnerRecord()))
-                    ->action(fn () => $this->retry($this->failedQuery()->pluck($this->draft()->recipients()->getRelatedPivotKeyName())->all())),
+                    ->action(fn () => $this->retry($this->failedQuery()->pluck('recipient_id')->all())),
             ])
             ->toolbarActions([
                 BulkAction::make('retry_selected')
@@ -154,9 +155,10 @@ class DeliveriesRelationManager extends RelationManager
         return $status === EmailDeliveryStatus::Failed->value;
     }
 
-    protected function failedQuery(): Builder
+    /** @return HasMany<Delivery, EmailDraft> */
+    protected function failedQuery(): HasMany
     {
-        return $this->draft()->recipients()->newPivotQuery()->where('delivery_status', EmailDeliveryStatus::Failed->value);
+        return $this->draft()->deliveries()->inStatus(EmailDeliveryStatus::Failed);
     }
 
     /**
@@ -194,7 +196,7 @@ class DeliveriesRelationManager extends RelationManager
     protected function summary(): string
     {
         $draft = $this->draft();
-        $counts = $draft->recipients()->newPivotQuery()
+        $counts = $draft->deliveries()
             ->groupBy('delivery_status')
             ->selectRaw('delivery_status, count(*) as aggregate')
             ->pluck('aggregate', 'delivery_status');
@@ -209,10 +211,7 @@ class DeliveriesRelationManager extends RelationManager
         $parts[] = __('email-composer::drafts.deliveries.summary.failed_attempts', ['count' => $draft->sendFailures()->count()]);
 
         if ($draft->status === EmailDraftStatus::Sending) {
-            $queued = $draft->recipients()->newPivotQuery()
-                ->where('delivery_status', EmailDeliveryStatus::Pending->value)
-                ->whereNotNull('queued_at')
-                ->count();
+            $queued = $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending)->whereNotNull('queued_at')->count();
             $parts[] = __('email-composer::drafts.deliveries.summary.queued', ['count' => $queued]);
             $parts[] = __('email-composer::drafts.deliveries.summary.waiting', [
                 'count' => max(0, (int) ($counts[EmailDeliveryStatus::Pending->value] ?? 0) - $queued),

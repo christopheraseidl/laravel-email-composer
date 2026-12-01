@@ -48,8 +48,8 @@ class SendDraft
         $draft->syncOriginalAttribute('status');
         $draft->recipients()->sync($recipientIds);
         // A draft resent after a cancel goes to its whole audience again.
-        $draft->recipients()->newPivotQuery()->update([
-            'delivery_status' => EmailDeliveryStatus::Pending->value,
+        $draft->deliveries()->update([
+            'delivery_status' => EmailDeliveryStatus::Pending,
             'locale' => null,
             'sent_at' => null,
             'error' => null,

@@ -25,4 +25,14 @@ enum EmailDeliveryStatus: string
             self::Cancelled => 'gray',
         };
     }
+
+    /**
+     * The statuses retry and resume send again.
+     *
+     * @return list<self>
+     */
+    public static function unreached(): array
+    {
+        return [self::Cancelled, self::Failed];
+    }
 }

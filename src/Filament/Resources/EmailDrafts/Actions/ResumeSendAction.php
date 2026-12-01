@@ -3,7 +3,6 @@
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
 use CSeidl\EmailComposer\Actions\Drafts\ResumeSend;
-use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Actions\Action;
@@ -39,8 +38,6 @@ class ResumeSendAction
     /** The recipients the cancelled send did not reach. */
     protected static function unreached(EmailDraft $draft): int
     {
-        return $draft->recipients()->newPivotQuery()
-            ->whereIn('delivery_status', [EmailDeliveryStatus::Cancelled->value, EmailDeliveryStatus::Failed->value])
-            ->count();
+        return $draft->deliveries()->unreached()->count();
     }
 }

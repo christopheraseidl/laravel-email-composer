@@ -4,12 +4,13 @@ namespace CSeidl\EmailComposer\Jobs;
 
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
+use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\SendFailure;
 use CSeidl\EmailComposer\Services\SendRateLimiter;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
 use RuntimeException;
@@ -55,12 +56,12 @@ class SendEmailJob implements ShouldQueue
     {
         $row = $this->pivot()->first();
 
-        if ($row === null || $row->delivery_status !== EmailDeliveryStatus::Pending->value) {
+        if ($row === null || $row->delivery_status !== EmailDeliveryStatus::Pending) {
             return;
         }
 
         if ($this->recipient->trashed() || ! is_null($this->recipient->unsubscribed_at)) {
-            $this->updatePivot(['delivery_status' => EmailDeliveryStatus::Skipped->value]);
+            $this->updatePivot(['delivery_status' => EmailDeliveryStatus::Skipped]);
 
             return;
         }
@@ -96,7 +97,7 @@ class SendEmailJob implements ShouldQueue
         }
 
         $this->updatePivot([
-            'delivery_status' => EmailDeliveryStatus::Sent->value,
+            'delivery_status' => EmailDeliveryStatus::Sent,
             'locale' => $locale,
             'sent_at' => now(),
         ]);
@@ -108,15 +109,16 @@ class SendEmailJob implements ShouldQueue
     public function failed(Throwable $e): void
     {
         $this->updatePivot([
-            'delivery_status' => EmailDeliveryStatus::Failed->value,
+            'delivery_status' => EmailDeliveryStatus::Failed,
             'error' => $e->getMessage(),
         ]);
     }
 
-    private function pivot(): Builder
+    /** @return HasMany<Delivery, EmailDraft> */
+    private function pivot(): HasMany
     {
-        return $this->draft->recipients()
-            ->newPivotStatementForId($this->recipient->getKey())
+        return $this->draft->deliveries()
+            ->where('recipient_id', $this->recipient->getKey())
             ->where('queued_at', $this->queuedAt);
     }
 
@@ -125,6 +127,6 @@ class SendEmailJob implements ShouldQueue
      */
     private function updatePivot(array $columns): void
     {
-        $this->pivot()->update([...$columns, 'updated_at' => now()]);
+        $this->pivot()->update($columns);
     }
 }

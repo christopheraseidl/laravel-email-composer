@@ -2,7 +2,6 @@
 
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
-use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
@@ -32,10 +31,7 @@ class ResumeSend
             ]));
         }
 
-        $recipientIds = $draft->recipients()->newPivotQuery()
-            ->whereIn('delivery_status', [EmailDeliveryStatus::Cancelled->value, EmailDeliveryStatus::Failed->value])
-            ->pluck($draft->recipients()->getRelatedPivotKeyName())
-            ->all();
+        $recipientIds = $draft->deliveries()->unreached()->pluck('recipient_id')->all();
 
         if ($recipientIds === []) {
             throw new \DomainException(__('email-composer::drafts.notifications.nothing_to_resume', ['id' => $draft->id]));

@@ -14,6 +14,7 @@ use CSeidl\EmailComposer\EmailComposerServiceProvider;
 use CSeidl\EmailComposer\Filament\EmailComposerPlugin;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsJob;
 use CSeidl\EmailComposer\Mail\ComposedEmail;
+use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use CSeidl\EmailComposer\Models\SendFailure;
 use CSeidl\EmailComposer\Review\ReviewLink;
@@ -64,9 +65,11 @@ arch('jobs are queued')
     ->expect('CSeidl\EmailComposer\Jobs')
     ->toImplement(ShouldQueue::class);
 
+// Delivery has no factory: attach() and sync() create its rows.
 arch('models declare their factory')
     ->expect('CSeidl\EmailComposer\Models')
-    ->toHaveAttribute(UseFactory::class);
+    ->toHaveAttribute(UseFactory::class)
+    ->ignoring(Delivery::class);
 
 arch('factories declare their model')
     ->expect('CSeidl\EmailComposer\Database\Factories')
@@ -74,20 +77,22 @@ arch('factories declare their model')
     ->toHaveAttribute(UseModel::class);
 
 // SendFailure is a log shown only through its draft, and goes with its draft or recipient.
-it('has a policy for every model except SendFailure', function (string $model) {
+// Delivery is a pivot row, created by attach() and sync(), that goes with its draft.
+it('has a policy for every model except Delivery and SendFailure', function (string $model) {
     $policy = str_replace('\\Models\\', '\\Policies\\', $model).'Policy';
 
     expect(Gate::getPolicyFor($model))->toBeInstanceOf($policy);
 })->with(array_values(array_diff(
     classesIn('src/Models', 'CSeidl\EmailComposer\Models'),
-    [SendFailure::class],
+    [Delivery::class, SendFailure::class],
 )));
 
-it('soft deletes every model except EmailTheme and SendFailure', function (string $model) {
+// Delivery is a pivot row, deleted with its draft.
+it('soft deletes every model except Delivery, EmailTheme and SendFailure', function (string $model) {
     expect(class_uses_recursive($model))->toHaveKey(SoftDeletes::class);
 })->with(array_values(array_diff(
     classesIn('src/Models', 'CSeidl\EmailComposer\Models'),
-    [EmailTheme::class, SendFailure::class],
+    [Delivery::class, EmailTheme::class, SendFailure::class],
 )));
 
 it('delegates every policy method to EmailComposer::userCan', function (ReflectionMethod $method) {

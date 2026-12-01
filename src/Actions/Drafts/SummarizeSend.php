@@ -28,9 +28,7 @@ class SummarizeSend
         $total = (clone $query)->count();
         $skipped = (clone $query)->whereNotNull($unsubscribedAt)->count();
 
-        $sentTo = $draft->recipients()->newPivotQuery()
-            ->where('delivery_status', EmailDeliveryStatus::Sent->value)
-            ->select($draft->recipients()->getRelatedPivotKeyName());
+        $sentTo = $draft->deliveries()->inStatus(EmailDeliveryStatus::Sent)->select('recipient_id');
         $resent = (clone $query)->whereNull($unsubscribedAt)->whereIn($recipient->getQualifiedKeyName(), $sentTo)->count();
 
         $rows = (clone $query)->toBase()

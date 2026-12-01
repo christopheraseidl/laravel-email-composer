@@ -10,7 +10,7 @@ use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Services\ConfigService;
 use CSeidl\EmailComposer\Services\SendRateLimiter;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
-use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -50,21 +50,21 @@ class QueueSends
         $remaining = $this->limiter->remaining();
         $room = $remaining === null
             ? PHP_INT_MAX
-            : $remaining - $this->pending($draft)->where('queued_at', '>=', $lostBefore)->count();
+            : $remaining - $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending)->where('queued_at', '>=', $lostBefore)->count();
 
         while ($room > 0) {
-            $ids = $this->pending($draft)
+            $ids = $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending)
                 ->where(fn (Builder $query) => $query->whereNull('queued_at')->orWhere('queued_at', '<', $lostBefore))
-                ->orderBy($this->recipientKey($draft))
+                ->orderBy('recipient_id')
                 ->limit(min($room, $this->config->bulkChunkSize()))
-                ->pluck($this->recipientKey($draft));
+                ->pluck('recipient_id');
 
             if ($ids->isEmpty()) {
                 break;
             }
 
             $queuedAt = now();
-            $this->pending($draft)->whereIn($this->recipientKey($draft), $ids)->update(['queued_at' => $queuedAt]);
+            $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending)->whereIn('recipient_id', $ids)->update(['queued_at' => $queuedAt]);
             // Trashed recipients too: their jobs mark them skipped, which ends their rows.
             $jobs = Recipient::withTrashed()->whereKey($ids)->get()
                 ->map(fn (Recipient $recipient) => new SendEmailJob($draft, $recipient, $queuedAt));
@@ -76,29 +76,15 @@ class QueueSends
 
         // A cancel may have landed while these were queued, and a retry may be adding rows.
         $draft->getConnection()->transaction(function () use ($draft) {
-            if ($draft->refreshForUpdate()->status !== EmailDraftStatus::Sending || $this->pending($draft)->exists()) {
+            if ($draft->refreshForUpdate()->status !== EmailDraftStatus::Sending
+                || $draft->deliveries()->inStatus(EmailDeliveryStatus::Pending)->exists()) {
                 return;
             }
 
             // A cancelled draft retried in part stays cancelled.
-            $this->rows($draft)->where('delivery_status', EmailDeliveryStatus::Cancelled->value)->exists()
+            $draft->deliveries()->inStatus(EmailDeliveryStatus::Cancelled)->exists()
                 ? ($this->markDraftCancelled)($draft)
                 : ($this->markDraftSent)($draft);
         });
-    }
-
-    protected function pending(EmailDraft $draft): Builder
-    {
-        return $this->rows($draft)->where('delivery_status', EmailDeliveryStatus::Pending->value);
-    }
-
-    protected function rows(EmailDraft $draft): Builder
-    {
-        return $draft->recipients()->newPivotQuery();
-    }
-
-    protected function recipientKey(EmailDraft $draft): string
-    {
-        return $draft->recipients()->getRelatedPivotKeyName();
     }
 }
