@@ -27,8 +27,6 @@ class ViewInBrowserController
 
         return response($html, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Robots-Tag' => 'noindex',
             'Content-Security-Policy' => "script-src 'none'",
         ]);
     }

@@ -35,9 +35,6 @@ class ReviewController
             'subject' => $draft->subjectFor($locale),
             'html' => $draft->renderFor($locale),
             'action' => $request->fullUrl(),
-        ])->withHeaders([
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Robots-Tag' => 'noindex',
         ]);
     }
 
