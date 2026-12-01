@@ -28,7 +28,7 @@ it('shows a lost send claim as an error notification', function () {
 
     $this->partialMock(SendDraft::class)
         ->shouldReceive('__invoke')
-        ->andThrow(InvalidDraftStatus::for($draft, 'already_sending'));
+        ->andThrow(InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved));
 
     livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
         ->callAction('send')

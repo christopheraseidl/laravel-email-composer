@@ -8,6 +8,7 @@ use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
+use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\NoRecipients;
@@ -18,6 +19,9 @@ use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Illuminate\Contracts\Queue\Factory as QueueFactory;
 use Illuminate\Contracts\Queue\Queue as QueueContract;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -58,6 +62,25 @@ function recordSends(): ArrayObject
 function sortedIds(iterable $recipients): array
 {
     return collect($recipients)->map(fn ($r) => $r instanceof Recipient ? $r->id : $r)->sort()->values()->all();
+}
+
+/**
+ * Runs $interfere once, when the first delivery row is inserted.
+ *
+ * @return ArrayObject<int, string> the insert it ran after
+ */
+function onDeliveryInsert(Closure $interfere): ArrayObject
+{
+    $inserts = new ArrayObject;
+
+    DB::listen(function (QueryExecuted $event) use ($interfere, $inserts) {
+        if (count($inserts) === 0 && preg_match('/^insert into .email_composer_draft_recipient/', $event->sql)) {
+            $inserts[] = $event->sql;
+            $interfere();
+        }
+    });
+
+    return $inserts;
 }
 
 /** @return list<int> */
@@ -128,7 +151,7 @@ it('refuses a second dispatch of a draft that is already sending', function () {
     app(SendDraft::class)($draft);
 
     expect(fn () => app(SendDraft::class)($stale))
-        ->toThrow(InvalidDraftStatus::class, 'already sending or sent');
+        ->toThrow(InvalidDraftStatus::class, "expected 'Approved'");
 
     Queue::assertPushed(SendEmailJob::class, 1);
 });
@@ -395,4 +418,112 @@ it('queues no more sends than the rate limit has room for, counting those still 
     $this->artisan('email-composer:queue-sends');
 
     Queue::assertPushed(SendEmailJob::class, 2);
+});
+
+it('leaves the draft and its delivery rows unchanged when writing the rows fails', function () {
+    Queue::fake();
+    [$sent, $left] = Recipient::factory()->count(2)->create();
+    Recipient::factory()->count(2)->create();
+    $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
+    $draft->recipients()->attach([$sent->id, $left->id], ['delivery_status' => 'sent', 'locale' => 'en', 'attempts' => 1]);
+    $left->delete();
+    $rows = fn () => DB::table('email_composer_draft_recipient')->orderBy('id')->get()->all();
+    $before = $rows();
+    onDeliveryInsert(fn () => throw new RuntimeException('connection lost'));
+
+    expect(fn () => app(SendDraft::class)($draft))->toThrow(RuntimeException::class, 'connection lost');
+
+    expect($draft->fresh()->status)->toBe(EmailDraftStatus::Approved)
+        ->and($draft->status)->toBe(EmailDraftStatus::Approved)
+        ->and($rows())->toEqual($before);
+    Queue::assertNothingPushed();
+});
+
+it('sends once to each recipient when the scheduled run comes while the delivery rows are written', function () {
+    $recipients = Recipient::factory()->count(3)->create();
+    $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
+    $sent = recordSends();
+    $sentWhileWriting = null;
+    onDeliveryInsert(function () use ($sent, &$sentWhileWriting) {
+        Artisan::call('email-composer:queue-sends');
+        $sentWhileWriting = count($sent);
+    });
+
+    app(SendDraft::class)($draft);
+
+    expect($sentWhileWriting)->toBe(0)
+        ->and(sortedIds($sent))->toBe(sortedIds($recipients))
+        ->and($draft->fresh()->status)->toBe(EmailDraftStatus::Sent);
+});
+
+it('sends once to each recipient when the scheduled run comes as the draft is marked sending', function () {
+    $recipients = Recipient::factory()->count(3)->create();
+    $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
+    $sent = recordSends();
+    $marks = 0;
+    DB::listen(function (QueryExecuted $event) use (&$marks) {
+        if (preg_match('/^update .email_composer_drafts. set .status/', $event->sql) && ++$marks === 1) {
+            Artisan::call('email-composer:queue-sends');
+        }
+    });
+
+    app(SendDraft::class)($draft);
+
+    expect($marks)->toBeGreaterThan(0)
+        ->and(sortedIds($sent))->toBe(sortedIds($recipients))
+        ->and($draft->fresh()->status)->toBe(EmailDraftStatus::Sent);
+});
+
+it('leaves no pending row on a cancelled draft when a cancel comes while the delivery rows are written', function () {
+    Queue::fake();
+    Recipient::factory()->count(3)->create();
+    $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
+    $inserts = onDeliveryInsert(fn () => rescue(fn () => app(CancelSend::class)(EmailDraft::find($draft->id)), report: false));
+
+    app(SendDraft::class)($draft);
+
+    expect($inserts)->toHaveCount(1)
+        ->and($draft->fresh()->status)->toBe(EmailDraftStatus::Sending)
+        ->and($draft->deliveries()->pluck('delivery_status')->unique()->all())->toBe([EmailDeliveryStatus::Pending]);
+    Queue::assertPushed(SendEmailJob::class, 3);
+});
+
+it('sends to the audience the draft has now, not the one it was loaded with', function () {
+    Queue::fake();
+    $draft = approvedDraftWithRecipients(1);
+    Recipient::factory()->count(2)->create();
+    $stale = EmailDraft::find($draft->id);
+    $draft->update(['audience' => EmailAudience::All]);
+
+    app(SendDraft::class)($stale);
+
+    expect(pivotIds($draft))->toBe(sortedIds(Recipient::all()));
+});
+
+it('deletes delivery rows 1,000 at a time and inserts them 400 at a time', function () {
+    Queue::fake();
+    $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
+    $newRecipientIds = function (string $prefix, int $count, ?Carbon $deletedAt = null): array {
+        Recipient::insert(array_map(fn (int $i) => [
+            'name' => $prefix,
+            'email' => "{$prefix}{$i}@example.com",
+            'deleted_at' => $deletedAt,
+        ], range(1, $count)));
+
+        return Recipient::withTrashed()->where('name', $prefix)->pluck('id')->all();
+    };
+    $draft->recipients()->attach($newRecipientIds('left', 1001, now()));
+    $added = $newRecipientIds('added', 401);
+    $queries = ['delete' => 0, 'insert' => 0];
+    DB::listen(function (QueryExecuted $event) use (&$queries) {
+        if (preg_match('/^(delete from|insert into) .email_composer_draft_recipient/', $event->sql, $match)) {
+            $queries[strtok($match[1], ' ')]++;
+        }
+    });
+
+    app(SendDraft::class)($draft);
+
+    expect($queries)->toBe(['delete' => 2, 'insert' => 2])
+        ->and($draft->deliveries()->pluck('recipient_id')->sort()->values()->all())->toBe(sortedIds($added))
+        ->and($draft->deliveries()->where(fn ($query) => $query->whereNull('created_at')->orWhereNull('updated_at'))->exists())->toBeFalse();
 });

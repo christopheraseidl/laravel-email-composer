@@ -96,7 +96,6 @@ return [
         'cannot_return' => "Cannot return draft #:id to draft: status is ':status'.",
         'cannot_send' => "Cannot send draft #:id: status is ':status', expected ':expected'.",
         'no_recipients' => 'Cannot send draft #:id: it has no recipients.',
-        'already_sending' => 'Cannot send draft #:id: it is already sending or sent.',
         'list_missing' => 'Cannot send draft #:id: its recipient list no longer exists.',
         'cannot_mark_cancelled' => "Cannot mark draft #:id as cancelled: status is ':status', expected ':expected'.",
         'cannot_cancel' => "Cannot cancel draft #:id: status is ':status', expected ':expected'.",
