@@ -273,8 +273,7 @@ class EmailDraft extends Model
     }
 
     /**
-     * Reloads the draft and locks its row until the transaction ends. QueueSends, RetryDeliveries
-     * and CancelSend each take it before changing the status, so none acts on rows another is changing.
+     * Reloads the draft and locks its row until the transaction ends.
      */
     public function refreshForUpdate(): static
     {

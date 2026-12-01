@@ -96,7 +96,6 @@ return [
         'cannot_return' => 'No se puede devolver a borrador el borrador n.º :id: su estado es «:status».',
         'cannot_send' => 'No se puede enviar el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'no_recipients' => 'No se puede enviar el borrador n.º :id: no tiene destinatarios.',
-        'already_sending' => 'No se puede enviar el borrador n.º :id: ya se está enviando o ya se envió.',
         'list_missing' => 'No se puede enviar el borrador n.º :id: su lista de destinatarios ya no existe.',
         'cannot_mark_cancelled' => 'No se puede marcar como cancelado el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'cannot_cancel' => 'No se puede cancelar el envío del borrador n.º :id: su estado es «:status» y debería ser «:expected».',

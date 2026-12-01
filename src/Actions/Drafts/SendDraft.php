@@ -6,6 +6,7 @@ use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\NoRecipients;
+use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Collection;
@@ -22,39 +23,25 @@ class SendDraft
     public function __construct(protected QueueSends $queueSends) {}
 
     /**
-     * @throws InvalidDraftStatus when the draft is not approved, or another send claimed it
+     * @throws InvalidDraftStatus when the draft is not approved
      * @throws NoRecipients when its audience is empty or its list is gone
      */
     public function __invoke(EmailDraft $draft): void
     {
-        throw_unless($draft->canBeSent(), InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved));
+        // With the draft row locked, so nothing acts on the delivery rows until all are written.
+        $draft->getConnection()->transaction(function () use ($draft) {
+            throw_unless($draft->refreshForUpdate()->canBeSent(), InvalidDraftStatus::for($draft, 'cannot_send', EmailDraftStatus::Approved));
 
-        $recipientIds = $this->audienceIds($draft);
+            $recipientIds = $this->audienceIds($draft);
 
-        if ($recipientIds->isEmpty()) {
-            throw NoRecipients::for($draft, 'no_recipients');
-        }
+            if ($recipientIds->isEmpty()) {
+                throw NoRecipients::for($draft, 'no_recipients');
+            }
 
-        $claimed = EmailDraft::whereKey($draft->getKey())
-            ->where('status', EmailDraftStatus::Approved)
-            ->update(['status' => EmailDraftStatus::Sending]);
+            $this->resetDeliveries($draft, $recipientIds);
+            $draft->update(['status' => EmailDraftStatus::Sending]);
+        });
 
-        if ($claimed === 0) {
-            throw InvalidDraftStatus::for($draft, 'already_sending');
-        }
-
-        $draft->status = EmailDraftStatus::Sending;
-        $draft->syncOriginalAttribute('status');
-        $draft->recipients()->sync($recipientIds);
-        // A draft resent after a cancel goes to its whole audience again.
-        $draft->deliveries()->update([
-            'delivery_status' => EmailDeliveryStatus::Pending,
-            'locale' => null,
-            'sent_at' => null,
-            'error' => null,
-            'attempts' => 0,
-            'queued_at' => null,
-        ]);
         ($this->queueSends)($draft);
     }
 
@@ -65,5 +52,40 @@ class SendDraft
             ?? throw NoRecipients::for($draft, 'list_missing');
 
         return $query->pluck((new Recipient)->getQualifiedKeyName());
+    }
+
+    /**
+     * Gives each recipient one pending row and deletes the rest. Not sync(), which inserts one row per query.
+     *
+     * @param  Collection<int, int>  $recipientIds
+     */
+    protected function resetDeliveries(EmailDraft $draft, Collection $recipientIds): void
+    {
+        $existingIds = $draft->deliveries()->pluck('recipient_id');
+
+        foreach ($existingIds->diff($recipientIds)->chunk(1000) as $ids) {
+            $draft->deliveries()->whereIn('recipient_id', $ids)->delete();
+        }
+
+        // A draft resent after a cancel goes to its whole audience again.
+        $draft->deliveries()->update([
+            'delivery_status' => EmailDeliveryStatus::Pending,
+            'locale' => null,
+            'sent_at' => null,
+            'error' => null,
+            'attempts' => 0,
+            'queued_at' => null,
+        ]);
+
+        $now = now();
+
+        foreach ($recipientIds->diff($existingIds)->chunk(400) as $ids) {
+            Delivery::query()->insert($ids->map(fn (int $id) => [
+                'email_draft_id' => $draft->getKey(),
+                'recipient_id' => $id,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all());
+        }
     }
 }
