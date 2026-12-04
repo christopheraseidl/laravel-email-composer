@@ -4,6 +4,7 @@ use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use CSeidl\EmailComposer\Templates\FileTemplate;
 use CSeidl\EmailComposer\Templates\TemplateRenderer;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -61,6 +62,29 @@ it('strips XSS smuggled through an injected value', function () {
         ->not->toContain('<script')
         ->not->toContain('alert(1)')
         ->not->toContain('onerror');
+});
+
+it('caches purifier definitions in storage, not in the vendor directory', function () {
+    $storage = sys_get_temp_dir().'/email-composer-storage-'.(getenv('TEST_TOKEN') ?: '0');
+    app()->useStoragePath($storage);
+    $cache = storage_path('framework/cache/htmlpurifier');
+    $vendor = HTMLPURIFIER_PREFIX.'/HTMLPurifier/DefinitionCache/Serializer/HTML';
+    File::deleteDirectory($storage);
+    File::deleteDirectory($vendor);
+    // Drop group write from new directories, so the result doesn't depend on the machine's umask.
+    $umask = umask(0022);
+
+    try {
+        renderTemplate(template());
+
+        expect(File::isDirectory("{$cache}/HTML"))->toBeTrue()
+            ->and(File::exists($vendor))->toBeFalse()
+            ->and(File::chmod($cache))->toBe('0775')
+            ->and(File::chmod("{$cache}/HTML"))->toBe('0775');
+    } finally {
+        umask($umask);
+        File::deleteDirectory($storage);
+    }
 });
 
 it('leaves nothing behind for a missing value', function () {
