@@ -85,7 +85,7 @@ it('caches purifier definitions in storage, not in the vendor directory', functi
         umask($umask);
         File::deleteDirectory($storage);
     }
-});
+})->skipOnWindows(); // Modes are Unix permissions, which Windows lacks.
 
 it('leaves nothing behind for a missing value', function () {
     $html = renderTemplate(template(), ['greeting' => 'Hi']);
