@@ -54,6 +54,8 @@ class CreateEmailDraft extends CreateRecord
             }
         }
 
+        $record->author()->associate(auth()->user());
+
         if ($parentRecord = $this->getParentRecord()) {
             return $this->associateRecordWithParent($record, $parentRecord);
         }
