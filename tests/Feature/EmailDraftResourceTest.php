@@ -284,6 +284,40 @@ it('creates a draft in the active locale only', function () {
         ->and($draft->getTranslations('placeholders'))->toBe(['es' => ['greeting' => 'Buenas']]);
 });
 
+it('records the signed-in user as the author of a new draft', function () {
+    $author = UserFactory::new()->create();
+    $this->actingAs($author);
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm(['template' => 'file:default', 'subject' => 'Hello', 'placeholders' => ['body' => 'Hi']])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(EmailDraft::sole()->author_id)->toBe($author->getKey());
+});
+
+it('opens a new draft only for its author when the resolver scopes drafts to authors', function () {
+    EmailComposer::resolveAbilityUsing(
+        fn ($user, $ability, $model) => $ability !== 'view-any-draft'
+            && (! $model instanceof EmailDraft || $model->author_id === $user->getKey())
+    );
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm(['template' => 'file:default', 'subject' => 'Hello', 'placeholders' => ['body' => 'Hi']])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $draft = EmailDraft::sole();
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->assertOk();
+
+    $this->actingAs(UserFactory::new()->create());
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->assertForbidden();
+});
+
 it('fills the edit form with the active locale', function () {
     $draft = EmailDraft::factory()->create(['subject' => ['en' => 'Hello', 'es' => 'Hola']]);
 
