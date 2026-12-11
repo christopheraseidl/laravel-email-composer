@@ -93,6 +93,7 @@ return [
         'no_template' => 'El borrador n.º :id no tiene una plantilla válida.',
         'cannot_submit' => 'No se puede enviar a revisión el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'cannot_approve' => 'No se puede aprobar el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
+        'cannot_publish' => 'No se puede publicar el borrador n.º :id: no se pudo guardar el archivo «:locale».',
         'cannot_mark_sent' => 'No se puede marcar como enviado el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'cannot_return' => 'No se puede devolver a borrador el borrador n.º :id: su estado es «:status».',
         'cannot_send' => 'No se puede enviar el borrador n.º :id: su estado es «:status» y debería ser «:expected».',

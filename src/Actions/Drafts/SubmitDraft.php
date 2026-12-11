@@ -14,10 +14,13 @@ class SubmitDraft
     /** @throws InvalidDraftStatus when the draft is not a draft */
     public function __invoke(EmailDraft $draft): void
     {
-        throw_unless($draft->canBeSubmitted(), InvalidDraftStatus::for($draft, 'cannot_submit', EmailDraftStatus::Draft));
-        $draft->update([
-            'status' => EmailDraftStatus::UnderReview,
-            'submitted_at' => now(),
-        ]);
+        $draft->getConnection()->transaction(function () use ($draft) {
+            throw_unless($draft->refreshForUpdate()->canBeSubmitted(), InvalidDraftStatus::for($draft, 'cannot_submit', EmailDraftStatus::Draft));
+
+            $draft->update([
+                'status' => EmailDraftStatus::UnderReview,
+                'submitted_at' => now(),
+            ]);
+        });
     }
 }

@@ -3,6 +3,8 @@
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Actions\Drafts\Concerns\LocatesPublishedFiles;
+use CSeidl\EmailComposer\Exceptions\MissingTemplate;
+use CSeidl\EmailComposer\Exceptions\PublishFailed;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Services\ConfigService;
 
@@ -21,7 +23,12 @@ class PublishDraft
         protected RenderDraft $renderDraft,
     ) {}
 
-    /** @return array<string, string> the { locale: storage-relative path } map, also saved on the draft */
+    /**
+     * @return array<string, string> the { locale: storage-relative path } map, also saved on the draft
+     *
+     * @throws MissingTemplate when the draft has no template
+     * @throws PublishFailed when a file cannot be stored
+     */
     public function __invoke(EmailDraft $draft): array
     {
         $disk = $this->config->storage();
@@ -30,10 +37,15 @@ class PublishDraft
         $paths = [];
         foreach ($this->localesFor($draft) as $locale) {
             $path = "{$directory}/{$locale}.txt";
-            $disk->put($path, ($this->renderDraft)($draft, $locale), [
+            $rendered = ($this->renderDraft)($draft, $locale);
+
+            // A disk reports a failure by returning false or throwing, as its `throw` config says.
+            $stored = rescue(fn () => $disk->put($path, $rendered, [
                 'visibility' => 'private',
                 'ContentType' => 'text/plain; charset=UTF-8',
-            ]);
+            ]), false);
+
+            throw_unless($stored === true, PublishFailed::for($draft, $locale));
             $paths[$locale] = $path;
         }
 

@@ -261,7 +261,8 @@ class EmailDraft extends Model
     }
 
     /**
-     * Reloads the draft and locks its row until the transaction ends.
+     * Reloads the draft and locks its row until the transaction ends. Every action that changes
+     * the status should take it first, so none acts on a status another request has since changed.
      */
     public function refreshForUpdate(): static
     {

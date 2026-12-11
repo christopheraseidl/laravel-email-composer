@@ -17,14 +17,16 @@ class ReturnDraftToDraft
     /** @throws InvalidDraftStatus when the draft is a draft, sending or sent */
     public function __invoke(EmailDraft $draft): void
     {
-        throw_unless($draft->canReturnToDraft(), InvalidDraftStatus::for($draft, 'cannot_return'));
+        $draft->getConnection()->transaction(function () use ($draft) {
+            throw_unless($draft->refreshForUpdate()->canReturnToDraft(), InvalidDraftStatus::for($draft, 'cannot_return'));
 
-        $draft->update([
-            'status' => EmailDraftStatus::Draft,
-            'submitted_at' => null,
-            'approved_at' => null,
-            'approved_by' => null,
-        ]);
+            $draft->update([
+                'status' => EmailDraftStatus::Draft,
+                'submitted_at' => null,
+                'approved_at' => null,
+                'approved_by' => null,
+            ]);
+        });
 
         ($this->unpublishDraft)($draft);
     }

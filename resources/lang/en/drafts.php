@@ -93,6 +93,7 @@ return [
         'no_template' => 'Draft #:id has no resolvable template.',
         'cannot_submit' => "Cannot submit draft #:id: status is ':status', expected ':expected'.",
         'cannot_approve' => "Cannot approve draft #:id: status is ':status', expected ':expected'.",
+        'cannot_publish' => "Cannot publish draft #:id: the ':locale' file could not be stored.",
         'cannot_mark_sent' => "Cannot mark draft #:id as sent: status is ':status', expected ':expected'.",
         'cannot_return' => "Cannot return draft #:id to draft: status is ':status'.",
         'cannot_send' => "Cannot send draft #:id: status is ':status', expected ':expected'.",
