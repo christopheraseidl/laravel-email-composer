@@ -8,8 +8,11 @@ use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\MissingTemplate;
+use CSeidl\EmailComposer\Exceptions\PublishFailed;
 use CSeidl\EmailComposer\Models\EmailDraft;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use League\Flysystem\UnableToWriteFile;
 use Orchestra\Testbench\Factories\UserFactory;
 
 beforeEach(fn () => Storage::fake(config('email-composer.storage.disk')));
@@ -108,6 +111,46 @@ it('refuses to approve a draft with no template', function () {
 
     expect($draft->fresh()->status)->toBe(EmailDraftStatus::UnderReview);
 });
+
+it('leaves the draft under review when the disk cannot store a file', function (Closure $put) {
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('put')->andReturnUsing($put);
+    Storage::shouldReceive('disk')->with(config('email-composer.storage.disk'))->andReturn($disk);
+    $draft = EmailDraft::factory()->underReview()->create();
+
+    expect(fn () => app(ApproveDraft::class)($draft, UserFactory::new()->create()))
+        ->toThrow(PublishFailed::class, "Cannot publish draft #{$draft->id}: the 'en' file could not be stored.");
+
+    expect($draft->fresh())
+        ->status->toBe(EmailDraftStatus::UnderReview)
+        ->approved_at->toBeNull()
+        ->public_files->toBeNull();
+})->with([
+    'returns false' => [fn () => false],
+    'throws' => [fn (string $path) => throw UnableToWriteFile::atLocation($path)],
+]);
+
+it('refuses a draft another request has moved on', function (string $state, EmailDraftStatus $movedTo, string $action, string $message) {
+    $draft = $state === 'draft'
+        ? EmailDraft::factory()->create()
+        : EmailDraft::factory()->{$state}()->create();
+    $stale = EmailDraft::find($draft->getKey());
+    $draft->update(['status' => $movedTo]);
+
+    $call = $action === ApproveDraft::class
+        ? fn () => app($action)($stale, UserFactory::new()->create())
+        : fn () => app($action)($stale);
+
+    expect($call)->toThrow(InvalidDraftStatus::class, sprintf($message, $draft->id));
+
+    expect($draft->fresh())
+        ->status->toBe($movedTo)
+        ->public_files->toBe($draft->public_files);
+})->with([
+    'submit a draft already submitted' => ['draft', EmailDraftStatus::UnderReview, SubmitDraft::class, 'Cannot submit draft #%d:'],
+    'approve a draft returned to draft' => ['underReview', EmailDraftStatus::Draft, ApproveDraft::class, 'Cannot approve draft #%d:'],
+    'return a draft already sending' => ['approved', EmailDraftStatus::Sending, ReturnDraftToDraft::class, 'Cannot return draft #%d to draft:'],
+]);
 
 it('rejects an invalid transition', function (string $state, string $action, string $message) {
     $draft = $state === 'draft'
