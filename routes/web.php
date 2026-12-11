@@ -6,7 +6,6 @@ use CSeidl\EmailComposer\Http\Controllers\ViewInBrowserController;
 use CSeidl\EmailComposer\Http\Middleware\AddPublicPageHeaders;
 use CSeidl\EmailComposer\Http\Middleware\EnsureDraftUnderReview;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['web', 'signed', AddPublicPageHeaders::class])->group(function () {
@@ -19,8 +18,10 @@ Route::middleware(['web', 'signed', AddPublicPageHeaders::class])->group(functio
     Route::get('email-composer/view/{draft}/{locale}', [ViewInBrowserController::class, 'show'])
         ->name('email-composer.view-in-browser');
     Route::get('email-composer/unsubscribe/{recipient}', [UnsubscribeController::class, 'show'])
+        ->withTrashed()
         ->name('email-composer.unsubscribe.show');
     Route::post('email-composer/unsubscribe/{recipient}', [UnsubscribeController::class, 'store'])
-        ->withoutMiddleware([PreventRequestForgery::class, ValidateCsrfToken::class])
+        ->withTrashed()
+        ->withoutMiddleware([PreventRequestForgery::class, PreventRequestForgery::class])
         ->name('email-composer.unsubscribe.store');
 });

@@ -26,6 +26,8 @@ class ReviewController
 
     public function show(Request $request, EmailDraft $draft): Response
     {
+        abort_if($draft->resolveTemplate() === null, 404);
+
         $locales = $this->config->locales();
         $locale = $this->locale($request);
 
