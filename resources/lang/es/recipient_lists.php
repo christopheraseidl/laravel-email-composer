@@ -5,7 +5,9 @@ return [
     'plural_label' => 'listas de destinatarios',
     'fields' => [
         'name' => 'Nombre',
-        'recipients' => 'Destinatarios',
+    ],
+    'recipients' => [
+        'title' => 'Destinatarios',
     ],
     'columns' => [
         'name' => 'Nombre',
