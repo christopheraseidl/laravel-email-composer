@@ -114,8 +114,23 @@ class EmailDraftForm
                     ->label(__('email-composer::drafts.fields.recipients'))
                     ->multiple()
                     ->relationship('recipients', 'email')
+                    ->loadStateFromRelationshipsUsing(fn (Select $component, EmailDraft $record) => $component->state(
+                        $record->audience === EmailAudience::Selected && ! $record->status->hasStartedSending()
+                            ? $record->recipients()->pluck('recipient_id')->map(fn ($id) => (string) $id)->all()
+                            : []
+                    ))
+                    // Filament's default loads every attached recipient model to find what to detach.
+                    ->saveRelationshipsUsing(function (EmailDraft $record, ?array $state) {
+                        $state = array_map('strval', $state ?? []);
+                        $current = $record->recipients()->pluck('recipient_id')->map(fn ($id) => (string) $id)->all();
+
+                        $record->recipients()->detach(array_values(array_diff($current, $state)));
+                        $record->recipients()->attach(array_values(array_diff($state, $current)));
+                        $record->unsetRelation('recipients');
+                    })
                     ->searchable(['email', 'name'])
-                    ->visible(fn (Get $get) => static::audience($get) === EmailAudience::Selected),
+                    ->visible(fn (Get $get, ?EmailDraft $record) => static::audience($get) === EmailAudience::Selected
+                        && ! static::status($record)->hasStartedSending()),
             ])
             ->columns(1)
             ->disabled(fn (?EmailDraft $record) => $record !== null && ! $record->canBeEdited());

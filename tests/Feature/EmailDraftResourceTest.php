@@ -424,6 +424,49 @@ it('clears the list when another audience is picked', function () {
         ->recipient_list_id->toBeNull();
 });
 
+it('fills the recipient picker only for a selected audience before sending', function (EmailAudience $audience, EmailDraftStatus $status) {
+    $draft = EmailDraft::factory()->create(['audience' => $audience, 'status' => $status]);
+    $ids = Recipient::factory()->count(2)->create()->modelKeys();
+    $draft->recipients()->attach($ids);
+    Recipient::retrieved(fn () => throw new RuntimeException('A recipient model was loaded.'));
+
+    $shown = $audience === EmailAudience::Selected && ! $status->hasStartedSending();
+
+    $component = livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->assertSchemaStateSet(['recipients' => $shown ? array_map('strval', $ids) : []]);
+
+    $shown
+        ? $component->assertSchemaComponentVisible('recipients')
+        : $component->assertSchemaComponentHidden('recipients');
+})->with(EmailAudience::cases())->with(EmailDraftStatus::cases());
+
+it('keeps the recipients when saving an unchanged draft', function () {
+    $draft = EmailDraft::factory()->create(['audience' => EmailAudience::Selected]);
+    $ids = Recipient::factory()->count(2)->create()->modelKeys();
+    $draft->recipients()->attach($ids);
+    Recipient::retrieved(fn () => throw new RuntimeException('A recipient model was loaded.'));
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($draft->recipients()->pluck('recipient_id')->all())->toEqualCanonicalizing($ids);
+});
+
+it('saves a removed and an added recipient', function () {
+    $draft = EmailDraft::factory()->create(['audience' => EmailAudience::Selected]);
+    [$kept, $removed, $added] = Recipient::factory()->count(3)->create()->modelKeys();
+    $draft->recipients()->attach([$kept, $removed]);
+    Recipient::retrieved(fn () => throw new RuntimeException('A recipient model was loaded.'));
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->fillForm(['recipients' => [(string) $kept, (string) $added]])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($draft->recipients()->pluck('recipient_id')->all())->toEqualCanonicalizing([$kept, $added]);
+});
+
 it('selects the file template when editing a draft that uses one', function () {
     $draft = EmailDraft::factory()->create(['email_template_id' => null, 'template_key' => 'default']);
 
