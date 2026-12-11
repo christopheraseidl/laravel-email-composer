@@ -6,6 +6,7 @@ use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\NoRecipients;
+use CSeidl\EmailComposer\Jobs\QueueSendsJob;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
@@ -16,9 +17,6 @@ use CSeidl\EmailComposer\Models\EmailDraft;
  */
 class RetryDeliveries
 {
-    /** @internal */
-    public function __construct(protected QueueSends $queueSends) {}
-
     /**
      * @param  array<int, int|string>  $recipientIds  recipients in other statuses are left alone
      * @return int the recipients sent again
@@ -55,7 +53,7 @@ class RetryDeliveries
             return $reset;
         });
 
-        ($this->queueSends)($draft);
+        QueueSendsJob::dispatch($draft);
 
         return $reset;
     }

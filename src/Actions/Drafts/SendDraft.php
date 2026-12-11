@@ -6,22 +6,20 @@ use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\NoRecipients;
+use CSeidl\EmailComposer\Jobs\QueueSendsJob;
 use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Collection;
 
 /**
- * Marks the draft sending and queues its first sends. QueueSends marks it sent once every
- * recipient has a result.
+ * Marks the draft sending and dispatches QueueSendsJob to queue its first sends. QueueSends
+ * marks it sent once every recipient has a result.
  *
  * @final
  */
 class SendDraft
 {
-    /** @internal */
-    public function __construct(protected QueueSends $queueSends) {}
-
     /**
      * @throws InvalidDraftStatus when the draft is not approved
      * @throws NoRecipients when its audience is empty or its list is gone
@@ -42,7 +40,7 @@ class SendDraft
             $draft->update(['status' => EmailDraftStatus::Sending]);
         });
 
-        ($this->queueSends)($draft);
+        QueueSendsJob::dispatch($draft);
     }
 
     /** @return Collection<int, int> */

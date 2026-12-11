@@ -93,6 +93,7 @@ it('queues no more than the rate limit allows', function () {
     $this->mock(EmailSenderInterface::class)->shouldReceive('send')->times(3);
 
     app(RetryDeliveries::class)($draft, $recipients->pluck('id')->all());
+    workDatabaseQueue(once: true);
 
     expect(DB::table('jobs')->count())->toBe(2);
 
