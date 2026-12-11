@@ -48,6 +48,7 @@ return [
         'pick_template' => 'Pick a template to see its placeholders.',
         'preview' => 'Shows the last saved version. Save first to preview unsaved changes.',
         'add_feedback' => "Your comment is added to this draft's feedback.",
+        'recipients_limit' => '{1} Up to 1 recipient. For more, use a list.|[2,*] Up to :count recipients. For more, use a list.',
     ],
     'confirmations' => [
         'cancel_send' => 'Recipients not yet sent to will not receive this email. Emails already sent cannot be recalled.',

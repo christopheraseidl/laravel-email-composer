@@ -61,6 +61,7 @@ Optional publish tags:
 - `bulk.chunk_size`: send jobs queued at a time (`100`)
 - `import.max_file_size`: largest CSV the panel accepts, in KB (`10240`)
 - `import.rows_per_part`: rows per queued import job (`2000`)
+- `drafts.max_selected_recipients`: most recipients a draft's Selected audience holds; larger audiences use a list (`10`)
 - `unsubscribe.link_ttl_days`: days before unsubscribe links expire (`null`, never)
 - `review.link_ttl_days`: days before review links expire (`7`)
 - `filament.navigation_group`: panel navigation group, as a translation key or a plain string (`'email-composer::navigation.group'`, "Email"; `null` for none)

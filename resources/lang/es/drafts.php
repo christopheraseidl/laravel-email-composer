@@ -48,6 +48,7 @@ return [
         'pick_template' => 'Seleccione una plantilla para ver sus marcadores.',
         'preview' => 'Muestra la última versión guardada. Guarde primero para previsualizar los cambios sin guardar.',
         'add_feedback' => 'Su comentario se añadirá a los comentarios de este borrador.',
+        'recipients_limit' => '{1} Hasta 1 destinatario. Para más, use una lista.|[2,*] Hasta :count destinatarios. Para más, use una lista.',
     ],
     'confirmations' => [
         'cancel_send' => 'Los destinatarios a los que aún no se ha enviado no recibirán este correo. Los correos ya enviados no se pueden recuperar.',

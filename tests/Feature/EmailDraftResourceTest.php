@@ -467,6 +467,74 @@ it('saves a removed and an added recipient', function () {
     expect($draft->recipients()->pluck('recipient_id')->all())->toEqualCanonicalizing([$kept, $added]);
 });
 
+it('refuses a new draft with more recipients than the limit', function () {
+    config(['email-composer.drafts.max_selected_recipients' => 2]);
+    $ids = Recipient::factory()->count(3)->create()->modelKeys();
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm([
+            'template' => 'file:default',
+            'subject' => 'Hello',
+            'audience' => EmailAudience::Selected->value,
+            'recipients' => $ids,
+        ])
+        ->call('create')
+        ->assertHasFormErrors(['recipients' => 'max']);
+
+    expect(EmailDraft::count())->toBe(0);
+});
+
+it('refuses an edit with more recipients than the limit', function () {
+    config(['email-composer.drafts.max_selected_recipients' => 2]);
+    $draft = EmailDraft::factory()->create(['audience' => EmailAudience::Selected]);
+    $ids = Recipient::factory()->count(3)->create()->modelKeys();
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->fillForm(['recipients' => array_map('strval', $ids)])
+        ->call('save')
+        ->assertHasFormErrors(['recipients' => 'max']);
+
+    expect($draft->recipients()->count())->toBe(0);
+});
+
+it('saves a draft with exactly the limit of recipients', function () {
+    config(['email-composer.drafts.max_selected_recipients' => 2]);
+    $ids = Recipient::factory()->count(2)->create()->modelKeys();
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm([
+            'template' => 'file:default',
+            'subject' => 'Hello',
+            'audience' => EmailAudience::Selected->value,
+            'recipients' => $ids,
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(EmailDraft::sole()->recipients()->pluck('recipient_id')->all())->toEqualCanonicalizing($ids);
+});
+
+it('saves an all draft whose hidden picker holds more recipients than the limit', function () {
+    config(['email-composer.drafts.max_selected_recipients' => 2]);
+    $ids = Recipient::factory()->count(3)->create()->modelKeys();
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm([
+            'template' => 'file:default',
+            'subject' => 'Hello',
+            'audience' => EmailAudience::Selected->value,
+            'recipients' => $ids,
+        ])
+        ->fillForm(['audience' => EmailAudience::All->value])
+        ->assertSchemaStateSet(['recipients' => $ids])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    expect(EmailDraft::sole())
+        ->audience->toBe(EmailAudience::All)
+        ->recipients()->count()->toBe(0);
+});
+
 it('selects the file template when editing a draft that uses one', function () {
     $draft = EmailDraft::factory()->create(['email_template_id' => null, 'template_key' => 'default']);
 

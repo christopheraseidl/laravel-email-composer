@@ -53,6 +53,12 @@ return [
         'rows_per_part' => 2000,
     ],
 
+    // Most recipients a draft's Selected audience holds. Larger audiences
+    // go in a list.
+    'drafts' => [
+        'max_selected_recipients' => 10,
+    ],
+
     // Unsubscribe URL is signed and expires after this many days.
     // null = no expiry.
     'unsubscribe' => [
