@@ -266,3 +266,23 @@ it('allows a step only in its statuses', function (string $method, array $allowe
     'delete' => ['canBeDeleted', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved]],
     'return to draft' => ['canReturnToDraft', [EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Cancelled]],
 ]);
+
+it('refuses every step but delete on a trashed draft', function (string $method) {
+    foreach (EmailDraftStatus::cases() as $status) {
+        $draft = new EmailDraft(['status' => $status]);
+        $draft->deleted_at = now();
+
+        expect($draft->{$method}())->toBeFalse("{$method}() on a trashed {$status->value} draft");
+    }
+})->with([
+    'canBeEdited',
+    'canBeSubmitted',
+    'canBeApproved',
+    'canBeReviewed',
+    'canBeSent',
+    'canBeCancelled',
+    'canBeResumed',
+    'canBeRetried',
+    'canBeTested',
+    'canReturnToDraft',
+]);

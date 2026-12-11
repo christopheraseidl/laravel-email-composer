@@ -234,18 +234,6 @@ class EmailDraft extends Model
         return $out;
     }
 
-    /** @param array<string, array<string, string>> $perLocale */
-    protected function firstNotEmpty(array $perLocale, string $name): ?string
-    {
-        foreach ($perLocale as $values) {
-            if (! empty($values[$name])) {
-                return $values[$name];
-            }
-        }
-
-        return null;
-    }
-
     /** @throws MissingTemplate when the draft has no template */
     public function renderFor(string $locale): string
     {
@@ -296,7 +284,7 @@ class EmailDraft extends Model
     // that can, so statuses added later are returnable by default.
     public function canReturnToDraft(): bool
     {
-        return ! in_array($this->status, [
+        return ! $this->trashed() && ! in_array($this->status, [
             EmailDraftStatus::Draft,
             EmailDraftStatus::Sending,
             EmailDraftStatus::Sent,
@@ -305,52 +293,69 @@ class EmailDraft extends Model
 
     public function canBeEdited(): bool
     {
-        return $this->status === EmailDraftStatus::Draft;
+        return $this->isLive(EmailDraftStatus::Draft);
     }
 
     public function canBeSubmitted(): bool
     {
-        return $this->status === EmailDraftStatus::Draft;
+        return $this->isLive(EmailDraftStatus::Draft);
     }
 
     public function canBeApproved(): bool
     {
-        return $this->status === EmailDraftStatus::UnderReview;
+        return $this->isLive(EmailDraftStatus::UnderReview);
     }
 
     public function canBeReviewed(): bool
     {
-        return $this->status === EmailDraftStatus::UnderReview;
+        return $this->isLive(EmailDraftStatus::UnderReview);
     }
 
     public function canBeSent(): bool
     {
-        return $this->status === EmailDraftStatus::Approved;
+        return $this->isLive(EmailDraftStatus::Approved);
     }
 
     public function canBeCancelled(): bool
     {
-        return $this->status === EmailDraftStatus::Sending;
+        return $this->isLive(EmailDraftStatus::Sending);
     }
 
     public function canBeResumed(): bool
     {
-        return $this->status === EmailDraftStatus::Cancelled;
+        return $this->isLive(EmailDraftStatus::Cancelled);
     }
 
     public function canBeRetried(): bool
     {
-        return $this->status->hasStartedSending();
+        return ! $this->trashed() && $this->status->hasStartedSending();
     }
 
     public function canBeTested(): bool
     {
-        return $this->status !== EmailDraftStatus::Sent;
+        return ! $this->trashed() && $this->status !== EmailDraftStatus::Sent;
     }
 
     public function canBeDeleted(): bool
     {
         return ! $this->status->hasStartedSending();
+    }
+
+    /** @param array<string, array<string, string>> $perLocale */
+    protected function firstNotEmpty(array $perLocale, string $name): ?string
+    {
+        foreach ($perLocale as $values) {
+            if (! empty($values[$name])) {
+                return $values[$name];
+            }
+        }
+
+        return null;
+    }
+
+    protected function isLive(EmailDraftStatus $status): bool
+    {
+        return ! $this->trashed() && $this->status === $status;
     }
 
     /** @param Builder<self> $query */
