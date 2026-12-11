@@ -8,6 +8,7 @@ use CSeidl\EmailComposer\Filament\Concerns\HasLocaleCasedLabels;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\CreateRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\EditRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\ListRecipientLists;
+use CSeidl\EmailComposer\Filament\Resources\RecipientLists\RelationManagers\RecipientsRelationManager;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Schemas\RecipientListForm;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Tables\RecipientListsTable;
 use CSeidl\EmailComposer\Models\RecipientList;
@@ -42,6 +43,13 @@ class RecipientListResource extends Resource
     public static function table(Table $table): Table
     {
         return RecipientListsTable::configure($table);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            RecipientsRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

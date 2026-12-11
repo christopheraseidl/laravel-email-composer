@@ -1,13 +1,25 @@
 <?php
 
+use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\CreateRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\EditRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\ListRecipientLists;
+use CSeidl\EmailComposer\Filament\Resources\RecipientLists\RelationManagers\RecipientsRelationManager;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Filament\Actions\Testing\TestAction;
 
 use function Pest\Livewire\livewire;
+
+afterEach(fn () => EmailComposer::flushResolvers());
+
+function membersOf(RecipientList $list): mixed
+{
+    return livewire(RecipientsRelationManager::class, [
+        'ownerRecord' => $list,
+        'pageClass' => EditRecipientList::class,
+    ]);
+}
 
 it('lists recipient lists with their recipient counts', function () {
     $list = RecipientList::factory()->hasRecipients(3)->create();
@@ -17,19 +29,13 @@ it('lists recipient lists with their recipient counts', function () {
         ->assertTableColumnStateSet('recipients_count', 3, $list);
 });
 
-it('creates a list with recipients', function () {
-    $recipients = Recipient::factory()->count(2)->create();
-
+it('creates a list by name', function () {
     livewire(CreateRecipientList::class)
-        ->fillForm([
-            'name' => 'Staff',
-            'recipients' => $recipients->modelKeys(),
-        ])
+        ->fillForm(['name' => 'Staff'])
         ->call('create')
         ->assertHasNoFormErrors();
 
-    expect(RecipientList::firstWhere('name', 'Staff')->recipients->modelKeys())
-        ->toEqualCanonicalizing($recipients->modelKeys());
+    expect(RecipientList::where('name', 'Staff')->exists())->toBeTrue();
 });
 
 it('rejects a duplicate name', function () {
@@ -41,16 +47,44 @@ it('rejects a duplicate name', function () {
         ->assertHasFormErrors(['name' => 'unique']);
 });
 
-it('updates the recipients of a list', function () {
+it('keeps a member added while the page is open when saving', function () {
     $list = RecipientList::factory()->hasRecipients(1)->create();
-    $replacement = Recipient::factory()->create();
+    $page = livewire(EditRecipientList::class, ['record' => $list->getRouteKey()]);
+    $added = Recipient::factory()->create();
+    $list->recipients()->attach($added);
 
-    livewire(EditRecipientList::class, ['record' => $list->getRouteKey()])
-        ->fillForm(['recipients' => [$replacement->id]])
+    $page->fillForm(['name' => 'Renamed'])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($list->recipients()->pluck('email_composer_recipients.id')->all())->toBe([$replacement->id]);
+    expect($list->recipients()->count())->toBe(2)
+        ->and($list->recipients()->whereKey($added->id)->exists())->toBeTrue();
+});
+
+it('attaches several recipients and detaches one', function () {
+    $list = RecipientList::factory()->create();
+    [$kept, $removed] = Recipient::factory()->count(2)->create()->all();
+
+    membersOf($list)
+        ->callAction(TestAction::make('attach')->table(), ['recordId' => [$kept->id, $removed->id]])
+        ->assertHasNoFormErrors()
+        ->assertCanSeeTableRecords([$kept, $removed])
+        ->callAction(TestAction::make('detach')->table($removed))
+        ->assertCanSeeTableRecords([$kept])
+        ->assertCanNotSeeTableRecords([$removed]);
+
+    expect($list->recipients()->pluck('email_composer_recipients.id')->all())->toBe([$kept->id]);
+});
+
+it('hides attach and detach without update-recipient-list', function () {
+    EmailComposer::resolveAbilityUsing(fn ($user, string $ability) => $ability !== 'update-recipient-list');
+    $list = RecipientList::factory()->hasRecipients(1)->create();
+
+    membersOf($list)
+        ->assertCanSeeTableRecords($list->recipients)
+        ->assertActionHidden(TestAction::make('attach')->table())
+        ->assertActionHidden(TestAction::make('detach')->table($list->recipients->first()))
+        ->assertActionHidden(TestAction::make('detach')->table()->bulk());
 });
 
 it('shows trashed lists through the trashed filter', function () {

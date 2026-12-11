@@ -5,7 +5,9 @@ return [
     'plural_label' => 'recipient lists',
     'fields' => [
         'name' => 'Name',
-        'recipients' => 'Recipients',
+    ],
+    'recipients' => [
+        'title' => 'Recipients',
     ],
     'columns' => [
         'name' => 'Name',
