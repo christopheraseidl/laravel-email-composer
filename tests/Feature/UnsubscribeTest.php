@@ -62,6 +62,29 @@ it('unsubscribes the recipient and shows the done page', function () {
     expect($recipient->fresh()->unsubscribed_at)->not->toBeNull();
 });
 
+it('serves the link of a deleted recipient', function () {
+    $recipient = Recipient::factory()->create(['email' => 'ada@example.com']);
+    $link = UnsubscribeLink::for($recipient);
+    $recipient->delete();
+
+    $this->get($link)->assertOk()->assertSee('ada@example.com');
+    $this->post($link)->assertOk()->assertViewIs('email-composer::unsubscribe.done');
+
+    expect(Recipient::withTrashed()->find($recipient->id)->unsubscribed_at)->not->toBeNull();
+});
+
+it('keeps a deleted recipient unsubscribed after restoring', function () {
+    $recipient = Recipient::factory()->create();
+    $link = UnsubscribeLink::for($recipient);
+    $recipient->delete();
+
+    $this->post($link)->assertOk();
+
+    $recipient->restore();
+
+    expect($recipient->fresh()->unsubscribed_at)->not->toBeNull();
+});
+
 it('unsubscribes the recipient on a one-click post to the list-unsubscribe header url', function () {
     $recipient = Recipient::factory()->create();
     $header = (new ComposedEmail(EmailDraft::factory()->make(), $recipient, 'en'))->headers()->text['List-Unsubscribe'];

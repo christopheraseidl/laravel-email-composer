@@ -39,6 +39,13 @@ it('shows the rendered draft in the default locale', function () {
         ->assertDontSee('Hola a todos');
 });
 
+it('returns not found when the draft template is deleted', function () {
+    $draft = reviewableDraft();
+    $draft->template->delete();
+
+    $this->get(ReviewLink::for($draft))->assertNotFound();
+});
+
 it('shows the app locale when the link has none', function () {
     app()->setLocale('es');
 
