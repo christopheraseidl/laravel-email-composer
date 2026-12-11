@@ -129,6 +129,12 @@ class EmailDraftForm
                         $record->unsetRelation('recipients');
                     })
                     ->searchable(['email', 'name'])
+                    ->maxItems(fn () => EmailComposer::config()->maxSelectedRecipients())
+                    ->helperText(function () {
+                        $max = EmailComposer::config()->maxSelectedRecipients();
+
+                        return trans_choice('email-composer::drafts.helpers.recipients_limit', $max);
+                    })
                     ->visible(fn (Get $get, ?EmailDraft $record) => static::audience($get) === EmailAudience::Selected
                         && ! static::status($record)->hasStartedSending()),
             ])

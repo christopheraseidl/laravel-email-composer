@@ -169,6 +169,11 @@ class ConfigService
         return max(1, (int) config('email-composer.import.rows_per_part', 2000));
     }
 
+    public function maxSelectedRecipients(): int
+    {
+        return max(1, (int) config('email-composer.drafts.max_selected_recipients', 10));
+    }
+
     /** Where queued imports' uploads wait, on the storage disk. */
     public function importsPath(): string
     {
