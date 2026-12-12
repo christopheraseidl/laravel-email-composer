@@ -169,7 +169,7 @@ it('keeps every row for one email in the same part, so the last row still wins',
 
     dispatch_sync(new ImportRecipientsJob(auth()->user(), 'upload.csv'));
 
-    expect(Recipient::firstWhere('email', 'ADA@example.com')->name)->toBe('Last')
+    expect(Recipient::firstWhere('email', 'ada@example.com')->name)->toBe('Last')
         ->and(Recipient::count())->toBe(2)
         ->and(importNotification())->toMatchArray([
             'title' => 'Recipients imported',

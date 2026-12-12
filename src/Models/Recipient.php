@@ -6,6 +6,7 @@ use CSeidl\EmailComposer\Database\Factories\RecipientFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -58,6 +59,16 @@ class Recipient extends Model
         return $recipient;
     }
 
+    /**
+     * The stored form of an email: trimmed and lowercase.
+     *
+     * @internal
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
+    }
+
     public function isTest(): bool
     {
         return $this->test;
@@ -68,6 +79,12 @@ class Recipient extends Model
     {
         return $this->belongsToMany(RecipientList::class, 'email_composer_list_recipient')
             ->withTimestamps();
+    }
+
+    /** @return Attribute<string, string> */
+    protected function email(): Attribute
+    {
+        return Attribute::make(set: fn (string $value) => self::normalizeEmail($value));
     }
 
     /**

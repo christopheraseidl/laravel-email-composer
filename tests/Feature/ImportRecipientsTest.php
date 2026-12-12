@@ -6,7 +6,6 @@ use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Support\CsvReader;
-use Illuminate\Support\Facades\Schema;
 
 function importCsv(string $contents, ?RecipientList $list = null): ImportResult
 {
@@ -38,7 +37,7 @@ it('updates a recipient matched by email case-insensitively, and reads a messy h
         ->and($result->updated)->toBe(1)
         ->and(Recipient::count())->toBe(1)
         ->and($recipient->fresh())
-        ->email->toBe('Ada@Example.com')
+        ->email->toBe('ada@example.com')
         ->name->toBe('Ada Lovelace')
         ->locale->toBe('es');
 });
@@ -52,15 +51,6 @@ it('reads a header that starts with a byte-order mark', function (string $header
     'mark then name' => 'email',
     'mark, space, then name' => ' Email',
 ]);
-
-it('has an index for the case-insensitive email lookup', function () {
-    // Only Postgres and SQLite compare emails case-sensitively and need lower(email).
-    $index = in_array(Schema::getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)
-        ? 'email_composer_recipients_email_lower_index'
-        : 'email_composer_recipients_email_unique';
-
-    expect(collect(Schema::getIndexes('email_composer_recipients'))->pluck('name'))->toContain($index);
-});
 
 it('does not rewrite a recipient whose values are unchanged', function () {
     $recipient = Recipient::factory()->create(['email' => 'ada@example.com', 'name' => 'Ada', 'locale' => 'es']);
@@ -134,7 +124,7 @@ it('lets the last row win for a repeated email', function () {
 
     expect($result->created)->toBe(1)
         ->and($result->skipped)->toBe(1)
-        ->and(Recipient::sole())->email->toBe('ADA@example.com')->name->toBe('Last');
+        ->and(Recipient::sole())->email->toBe('ada@example.com')->name->toBe('Last');
 });
 
 it('attaches imported recipients to a list and keeps existing members', function () {

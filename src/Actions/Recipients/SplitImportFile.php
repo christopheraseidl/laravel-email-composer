@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Actions\Recipients;
 
 use CSeidl\EmailComposer\Exceptions\InvalidImport;
+use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Support\CsvReader;
 
 /**
@@ -53,7 +54,7 @@ class SplitImportFile
 
             foreach ($this->reader->rows($localPath, ['email']) as $line => $cells) {
                 $part = isset($cells['email'])
-                    ? crc32(mb_strtolower($cells['email'])) % $parts
+                    ? crc32(Recipient::normalizeEmail($cells['email'])) % $parts
                     : $line % $parts;
 
                 fwrite($handles[$part], json_encode([$line, $cells], JSON_THROW_ON_ERROR)."\n");

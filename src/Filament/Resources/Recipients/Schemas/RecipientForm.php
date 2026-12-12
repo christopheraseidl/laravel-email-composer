@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Filament\Resources\Recipients\Schemas;
 
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Models\Recipient;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
@@ -27,6 +28,7 @@ class RecipientForm
                     ->label(__('email-composer::recipients.fields.email'))
                     ->email()
                     ->unique()
+                    ->mutateStateForValidationUsing(fn (?string $state) => Recipient::normalizeEmail((string) $state))
                     ->required(),
                 Select::make('locale')
                     ->label(__('email-composer::recipients.fields.locale'))
