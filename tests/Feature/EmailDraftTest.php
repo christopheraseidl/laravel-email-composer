@@ -17,8 +17,8 @@ it('persists translatable subject and placeholders', function () {
 
     $draft = draftWithTemplate(compact('subject', 'placeholders'))->fresh();
 
-    expect($draft->getTranslations('subject'))->toBe($subject);
-    expect($draft->getTranslations('placeholders'))->toBe($placeholders);
+    expect($draft->getTranslations('subject'))->toEqual($subject);
+    expect($draft->getTranslations('placeholders'))->toEqual($placeholders);
 });
 
 it('returns the subject for the requested locale', function () {

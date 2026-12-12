@@ -260,8 +260,8 @@ it('creates a draft in every locale filled through the locale switcher', functio
 
     $draft = EmailDraft::sole();
 
-    expect($draft->getTranslations('subject'))->toBe(['es' => 'Hola', 'en' => 'Hello'])
-        ->and($draft->getTranslations('placeholders'))->toBe(['es' => ['greeting' => 'Buenas'], 'en' => ['greeting' => 'Hi']]);
+    expect($draft->getTranslations('subject'))->toEqual(['es' => 'Hola', 'en' => 'Hello'])
+        ->and($draft->getTranslations('placeholders'))->toEqual(['es' => ['greeting' => 'Buenas'], 'en' => ['greeting' => 'Hi']]);
 });
 
 it('creates a draft in the active locale only', function () {

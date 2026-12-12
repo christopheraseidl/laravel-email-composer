@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('email_composer_send_failures', function (Blueprint $table) {
             $table->id();
             $table->foreignId('email_draft_id')->constrained('email_composer_drafts')->cascadeOnDelete();
-            $table->foreignId('recipient_id')->constrained('email_composer_recipients')->cascadeOnDelete();
+            $table->foreignId('recipient_id')->index()->constrained('email_composer_recipients')->cascadeOnDelete();
             $table->text('error');
             $table->timestamp('failed_at');
 

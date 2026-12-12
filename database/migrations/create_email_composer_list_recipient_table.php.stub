@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('email_composer_list_recipient', function (Blueprint $table) {
             $table->id();
             $table->foreignId('recipient_list_id')->constrained('email_composer_recipient_lists')->cascadeOnDelete();
-            $table->foreignId('recipient_id')->constrained('email_composer_recipients')->cascadeOnDelete();
+            $table->foreignId('recipient_id')->index()->constrained('email_composer_recipients')->cascadeOnDelete();
             $table->timestamps();
 
             // The generated name exceeds MySQL's 64-character limit.
