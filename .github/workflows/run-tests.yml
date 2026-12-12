@@ -7,6 +7,7 @@ on:
       - develop
     paths:
       - '**.php'
+      - 'database/migrations/**'
       - '.github/workflows/run-tests.yml'
       - 'phpunit.xml.dist'
       - 'composer.json'
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - '**.php'
+      - 'database/migrations/**'
       - '.github/workflows/run-tests.yml'
       - 'phpunit.xml.dist'
       - 'composer.json'
@@ -71,3 +73,74 @@ jobs:
 
       - name: Execute tests
         run: vendor/bin/pest --ci --parallel
+
+  databases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [mysql, pgsql]
+
+    name: ${{ matrix.database }}
+
+    # An empty image skips the service. Data stays in memory because every test
+    # rebuilds the tables. The health checks use TCP, which is closed until the
+    # image finishes its setup.
+    services:
+      mysql:
+        image: ${{ matrix.database == 'mysql' && 'mysql:8.4' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --tmpfs /var/lib/mysql
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      postgres:
+        image: ${{ matrix.database == 'pgsql' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: root
+        ports:
+          - 5432:5432
+        options: >-
+          --tmpfs /var/lib/postgresql/data
+          --health-cmd "pg_isready -h 127.0.0.1 -U root"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_mysql, pdo_pgsql, intl
+          coverage: none
+
+      - name: Install composer dependencies
+        uses: ramsey/composer-install@v4
+
+      - name: Create the MySQL databases
+        if: matrix.database == 'mysql'
+        run: |
+          for i in $(seq "$(nproc)"); do echo "CREATE DATABASE test_$i;"; done |
+            docker exec -i ${{ job.services.mysql.id }} mysql -uroot -proot
+
+      - name: Create the Postgres databases
+        if: matrix.database == 'pgsql'
+        run: |
+          for i in $(seq "$(nproc)"); do echo "CREATE DATABASE test_$i;"; done |
+            docker exec -i ${{ job.services.postgres.id }} psql -U root -v ON_ERROR_STOP=1
+
+      - name: Execute tests
+        run: vendor/bin/pest --ci --parallel
+        env:
+          EMAIL_COMPOSER_TEST_DB: ${{ matrix.database }}

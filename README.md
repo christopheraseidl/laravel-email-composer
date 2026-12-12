@@ -11,7 +11,7 @@ recipient. Ships a Filament panel plugin for recipients, templates, drafts,
 and a global email theme.
 
 Requires PHP 8.4 and Laravel 12.4+ or 13. The Filament plugin requires
-Filament 5.10+.
+Filament 5.10+. Tested on SQLite, MySQL 8.4 and Postgres 17.
 
 ## Installation
 
