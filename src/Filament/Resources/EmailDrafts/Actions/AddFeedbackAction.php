@@ -2,11 +2,11 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
+use CSeidl\EmailComposer\Actions\Feedback\StorePanelFeedback;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\RelationManagers\FeedbackRelationManager;
 use CSeidl\EmailComposer\Models\DraftFeedback;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
@@ -40,10 +40,7 @@ class AddFeedbackAction
             ])
             ->modalSubmitActionLabel(__('email-composer::drafts.actions.send_feedback'))
             ->action(function (EmailDraft $record, array $data, Component $livewire) {
-                $record->feedback()->create([
-                    'user_id' => Filament::auth()->id(),
-                    'comment' => $data['comment'],
-                ]);
+                app(StorePanelFeedback::class)($record, auth()->authenticate(), $data['comment']);
 
                 $livewire->dispatch(FeedbackRelationManager::REFRESH_EVENT);
 

@@ -2,6 +2,7 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages;
 
+use CSeidl\EmailComposer\Actions\Drafts\CreateDraft;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\EmailDraftResource;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Resources\Pages\CreateRecord;
@@ -29,7 +30,7 @@ class CreateEmailDraft extends CreateRecord
 
     // lara-zeus 2.0.1 passes the form data to the model constructor, where
     // spatie reads an associative value (placeholders) as a locale map.
-    // This is its method with lara-zeus/spatie-translatable#64 applied.
+    // This is based on its method, with lara-zeus/spatie-translatable#64 applied.
     // Remove once a release includes it.
     #[Override]
     protected function handleRecordCreation(array $data): Model
@@ -54,13 +55,7 @@ class CreateEmailDraft extends CreateRecord
             }
         }
 
-        $record->author()->associate(auth()->user());
-
-        if ($parentRecord = $this->getParentRecord()) {
-            return $this->associateRecordWithParent($record, $parentRecord);
-        }
-
-        $record->save();
+        app(CreateDraft::class)($record, auth()->authenticate());
 
         return $record;
     }

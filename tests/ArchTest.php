@@ -130,6 +130,18 @@ it('uses Filament only in src/Filament', function () {
     expect($files->values()->all())->toBe([]);
 });
 
+it('writes to the database and to disks only outside src/Filament, src/Http and src/Commands', function () {
+    $files = collect(File::allFiles(__DIR__.'/../src'))
+        ->filter(fn (SplFileInfo $file) => Str::startsWith($file->getRelativePathname(), ['Filament/', 'Http/', 'Commands/']))
+        ->filter(fn (SplFileInfo $file) => preg_match(
+            '/->(create|update|delete|forceDelete|forceFill|attach|detach|sync)\(|(?<!\$this)->save\(|Storage::/',
+            $file->getContents(),
+        ) === 1)
+        ->map(fn (SplFileInfo $file) => $file->getRelativePathname());
+
+    expect($files->values()->all())->toBe([]);
+});
+
 it('marks the public API final and every other class internal', function () {
     $publicClasses = [
         EmailComposer::class,

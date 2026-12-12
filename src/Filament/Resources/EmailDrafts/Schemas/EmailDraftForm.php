@@ -2,6 +2,7 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Schemas;
 
+use CSeidl\EmailComposer\Actions\Drafts\SelectRecipients;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
@@ -120,14 +121,7 @@ class EmailDraftForm
                             : []
                     ))
                     // Filament's default loads every attached recipient model to find what to detach.
-                    ->saveRelationshipsUsing(function (EmailDraft $record, ?array $state) {
-                        $state = array_map('strval', $state ?? []);
-                        $current = $record->recipients()->pluck('recipient_id')->map(fn ($id) => (string) $id)->all();
-
-                        $record->recipients()->detach(array_values(array_diff($current, $state)));
-                        $record->recipients()->attach(array_values(array_diff($state, $current)));
-                        $record->unsetRelation('recipients');
-                    })
+                    ->saveRelationshipsUsing(fn (EmailDraft $record, ?array $state) => app(SelectRecipients::class)($record, $state ?? []))
                     ->searchable(['email', 'name'])
                     ->maxItems(fn () => EmailComposer::config()->maxSelectedRecipients())
                     ->helperText(function () {

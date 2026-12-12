@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Filament\Pages;
 
 use BackedEnum;
+use CSeidl\EmailComposer\Actions\Theme\UpdateTheme;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
 use CSeidl\EmailComposer\Models\EmailTheme;
@@ -19,7 +20,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * @property-read Schema $form
@@ -62,7 +62,7 @@ class ManageEmailTheme extends Page
                 ->modalDescription(__('email-composer::theme.restore_default.description'))
                 ->authorize(fn (): bool => $this->canUpdate())
                 ->action(function (): void {
-                    $this->record->update(['css' => EmailTheme::defaultCss()]);
+                    app(UpdateTheme::class)($this->record, ['css' => EmailTheme::defaultCss()]);
                     $this->form->fill($this->record->only(self::FIELDS));
 
                     Notification::make()->success()->title(__('email-composer::theme.notifications.default_restored'))->send();
@@ -131,12 +131,7 @@ class ManageEmailTheme extends Page
         $state['logo_url'] ??= null;
         $state['logo_path'] ??= null;
 
-        $previousPath = $this->record->logo_path;
-        $this->record->update($state);
-
-        if ($previousPath && $previousPath !== $this->record->logo_path) {
-            Storage::disk(EmailComposer::config()->publicDisk())->delete($previousPath);
-        }
+        app(UpdateTheme::class)($this->record, $state);
 
         Notification::make()->success()->title(__('email-composer::theme.notifications.saved'))->send();
     }
