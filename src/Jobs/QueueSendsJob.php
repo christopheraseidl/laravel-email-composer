@@ -9,7 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Runs QueueSends for a draft outside the request that sent or retried it.
+ * Runs QueueSends for a draft on the configured queue.
  *
  * @internal
  */

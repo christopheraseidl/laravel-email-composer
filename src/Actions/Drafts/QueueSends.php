@@ -18,9 +18,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Queues a sending draft's unqueued recipients, as many as the rate limits have room for,
- * and once none is pending, marks the draft sent, or cancelled while any recipient is. QueueSendsJob runs it after Send
- * and Retry, and the scheduled email-composer:queue-sends command runs it again for the rest. Nothing waits
- * in the queue: a recipient not queued yet waits in its pivot row.
+ * and once none is pending, marks the draft sent, or cancelled while any recipient is.
  *
  * @internal
  */
@@ -42,7 +40,7 @@ class QueueSends
 
     public function __invoke(EmailDraft $draft): void
     {
-        // A job and a scheduled run, or two servers, would each fill the room in the rate limits.
+        // Two runs at once would each fill the room in the rate limits.
         Cache::lock("email-composer:queue-sends:{$draft->getKey()}", self::LOCK_SECONDS)->get(fn () => $this->queue($draft));
     }
 

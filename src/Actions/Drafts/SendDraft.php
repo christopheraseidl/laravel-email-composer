@@ -13,8 +13,7 @@ use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Collection;
 
 /**
- * Marks the draft sending and dispatches QueueSendsJob to queue its first sends. QueueSends
- * marks it sent once every recipient has a result.
+ * Marks the draft sending and dispatches QueueSendsJob to queue its first sends.
  *
  * @final
  */
