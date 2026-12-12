@@ -8,10 +8,6 @@ on:
       - 'phpstan.neon.dist'
       - '.github/workflows/phpstan.yml'
   pull_request:
-    paths:
-      - '**.php'
-      - 'phpstan.neon.dist'
-      - '.github/workflows/phpstan.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -7,9 +7,6 @@ on:
       - '**.php'
       - '.github/workflows/pint.yml'
   pull_request:
-    paths:
-      - '**.php'
-      - '.github/workflows/pint.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
