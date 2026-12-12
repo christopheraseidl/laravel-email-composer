@@ -123,5 +123,8 @@ class InstallCommand extends Command
         $this->comment('Next steps:');
         $this->line('Register an ability resolver in a service provider. Every policy denies until you do:');
         $this->line('    EmailComposer::resolveAbilityUsing(fn ($user, string $ability, $model) => ...);');
+        $this->line('Sending and importing need a queue worker and the scheduler:');
+        $this->line('    php artisan queue:work');
+        $this->line('    php artisan schedule:work');
     }
 }

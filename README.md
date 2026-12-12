@@ -2,7 +2,7 @@
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/christopheraseidl/laravel-email-composer.svg?style=flat-square)](https://packagist.org/packages/christopheraseidl/laravel-email-composer)
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
+[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/pint.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3APint+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/christopheraseidl/laravel-email-composer.svg?style=flat-square)](https://packagist.org/packages/christopheraseidl/laravel-email-composer)
 
 Compose translatable email drafts from templates, send them through review
@@ -50,6 +50,7 @@ Optional publish tags:
 
 - `locales`: locales offered for drafts and recipients (`['en', 'es']`)
 - `default_locale`: the fallback locale (`'en'`)
+- `title_case_locales`: locales whose panel titles capitalize every word; others capitalize only the first letter (`['en']`)
 - `storage.disk`: disk for approved drafts' HTML, stored as `.txt` because some providers delete `.html` files automatically (`EMAIL_COMPOSER_DISK`, default `local`)
 - `storage.path`: directory on that disk (`'email-composer'`)
 - `storage.public_disk`: disk for uploaded logos, which must serve files publicly by URL. Uploads take the disk's `visibility` config, else `private` (`EMAIL_COMPOSER_PUBLIC_DISK`, default `public`)
@@ -67,7 +68,8 @@ Optional publish tags:
 - `filament.navigation_group`: panel navigation group, as a translation key or a plain string (`'email-composer::navigation.group'`, "Email"; `null` for none)
 
 Drafts and feedback belong to the model named in
-`auth.providers.users.model`, which must be an Eloquent model.
+`auth.providers.users.model`, which must be an Eloquent model. Its key may
+be an integer, a UUID or a ULID.
 
 ### Object storage
 
@@ -159,7 +161,7 @@ php artisan email-composer:import-recipients recipients.csv --list=Staff
 
 - The CSV needs a header row with an `email` column. `name` and `locale` are optional, and other columns go into `metadata`.
 - Files must be UTF-8 or Windows-1252.
-- Rows match existing recipients by email, ignoring case.
+- Emails are stored lowercase, and rows match existing recipients by email, ignoring case.
 - An import never resubscribes or restores a recipient.
 - `--list` takes a list's name or ID and adds the imported recipients to it.
 
