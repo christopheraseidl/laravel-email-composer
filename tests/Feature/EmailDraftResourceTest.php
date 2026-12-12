@@ -264,6 +264,31 @@ it('creates a draft in every locale filled through the locale switcher', functio
         ->and($draft->getTranslations('placeholders'))->toEqual(['es' => ['greeting' => 'Buenas'], 'en' => ['greeting' => 'Hi']]);
 });
 
+it('creates a draft with a locale filled only in part', function () {
+    $template = EmailTemplate::factory()->create(['placeholders' => ['greeting', 'body']]);
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm([
+            'template' => "db:{$template->getKey()}",
+            'subject' => 'Hello',
+            'placeholders' => ['greeting' => 'Hi', 'body' => 'Welcome.'],
+        ])
+        ->set('activeLocale', 'es')
+        ->fillForm(['placeholders' => ['greeting' => 'Buenas']])
+        ->set('activeLocale', 'en')
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $draft = EmailDraft::sole();
+
+    expect($draft->getTranslations('subject'))->toBe(['en' => 'Hello'])
+        ->and($draft->getTranslations('placeholders'))->toEqual([
+            'en' => ['greeting' => 'Hi', 'body' => 'Welcome.'],
+            'es' => ['greeting' => 'Buenas', 'body' => null],
+        ])
+        ->and($draft->getTranslations('placeholders')['es']['body'])->toBeNull();
+});
+
 it('creates a draft in the active locale only', function () {
     app()->setLocale('es');
 

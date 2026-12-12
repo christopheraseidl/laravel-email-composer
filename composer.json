@@ -27,7 +27,7 @@
     "require-dev": {
         "bezhansalleh/filament-language-switch": "^5.1",
         "filament/filament": "^5.10",
-        "lara-zeus/spatie-translatable": "^2.0",
+        "lara-zeus/spatie-translatable": "^2.1",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.14",
         "nunomaduro/collision": "^8.8",
@@ -41,12 +41,13 @@
         "phpstan/phpstan-phpunit": "^2.0"
     },
     "conflict": {
-        "filament/filament": "<5.10"
+        "filament/filament": "<5.10",
+        "lara-zeus/spatie-translatable": "<2.1"
     },
     "suggest": {
         "bezhansalleh/filament-language-switch": "Required by EmailComposerPlugin for the panel language switcher.",
         "filament/filament": "Admin panel for recipients, templates, drafts and the theme (^5.10).",
-        "lara-zeus/spatie-translatable": "Required by EmailComposerPlugin for translated drafts."
+        "lara-zeus/spatie-translatable": "Required by EmailComposerPlugin for translated drafts (^2.1)."
     },
     "autoload": {
         "psr-4": {
