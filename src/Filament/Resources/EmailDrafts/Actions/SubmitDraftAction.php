@@ -18,7 +18,10 @@ class SubmitDraftAction
             ->label(__('email-composer::drafts.actions.submit'))
             ->icon(Heroicon::OutlinedPaperClip)
             ->color('warning')
-            ->action(fn ($record) => app(SubmitDraft::class)($record))
+            ->action(fn ($record) => NotifiesDomainErrors::run(
+                fn () => app(SubmitDraft::class)($record),
+                __('email-composer::drafts.notifications.not_submitted'),
+            ))
             ->authorize(fn ($record) => Gate::allows('submit', $record));
     }
 }

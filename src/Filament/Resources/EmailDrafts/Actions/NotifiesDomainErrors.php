@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
 use Closure;
+use CSeidl\EmailComposer\Exceptions\EmailComposerException;
 use Filament\Notifications\Notification;
 
 /**
@@ -11,7 +12,7 @@ use Filament\Notifications\Notification;
 class NotifiesDomainErrors
 {
     /**
-     * Run the action, showing a \DomainException it throws as a danger notification.
+     * Run the action, showing an EmailComposerException it throws as a danger notification.
      *
      * @template TResult
      *
@@ -22,7 +23,7 @@ class NotifiesDomainErrors
     {
         try {
             $result = $action();
-        } catch (\DomainException $e) {
+        } catch (EmailComposerException $e) {
             Notification::make()
                 ->danger()
                 ->title($failureTitle)

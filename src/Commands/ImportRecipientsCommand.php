@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Commands;
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
+use CSeidl\EmailComposer\Exceptions\EmailComposerException;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Support\CsvReader;
 use Illuminate\Console\Command;
@@ -46,7 +47,7 @@ class ImportRecipientsCommand extends Command
 
         try {
             $result = $import($reader->rows($path, ['email']), $list);
-        } catch (\DomainException $e) {
+        } catch (EmailComposerException $e) {
             $this->error($e->getMessage());
 
             return self::FAILURE;
