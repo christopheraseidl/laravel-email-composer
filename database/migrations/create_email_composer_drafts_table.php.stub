@@ -11,9 +11,11 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('email_composer_drafts', function (Blueprint $table) {
+        $user = new (config('auth.providers.users.model'));
+
+        Schema::create('email_composer_drafts', function (Blueprint $table) use ($user) {
             $table->id();
-            $table->foreignId('author_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignIdFor($user, 'author_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignId('email_template_id')->nullable()->constrained('email_composer_templates')->nullOnDelete();
             $table->string('template_key')->nullable();
             $table->json('subject');
@@ -24,7 +26,7 @@ return new class extends Migration
             $table->json('public_files')->nullable();
             $table->timestamp('submitted_at')->nullable();
             $table->timestamp('approved_at')->nullable();
-            $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignIdFor($user, 'approved_by')->nullable()->constrained()->nullOnDelete();
             $table->timestamp('sent_at')->nullable();
             $table->timestamps();
             $table->softDeletes();

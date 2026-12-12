@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\URL;
 use Spatie\Translatable\HasTranslations;
 
 /**
- * @property int|null $author_id
+ * @property int|string|null $author_id
  * @property int|null $email_template_id
  * @property string|null $template_key
  * @property array<string, string> $subject
@@ -36,7 +36,7 @@ use Spatie\Translatable\HasTranslations;
  * @property array<string, string>|null $public_files
  * @property Carbon|null $submitted_at
  * @property Carbon|null $approved_at
- * @property int|null $approved_by
+ * @property int|string|null $approved_by
  * @property Carbon|null $sent_at
  * @property-read EmailTemplate|null $template
  * @property-read RecipientList|null $recipientList

@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $email_draft_id
- * @property int|null $user_id
+ * @property int|string|null $user_id
  * @property string|null $reviewer_name
  * @property string|null $reviewer_email
  * @property string $comment
