@@ -11,10 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('email_composer_draft_feedback', function (Blueprint $table) {
+        $user = new (config('auth.providers.users.model'));
+
+        Schema::create('email_composer_draft_feedback', function (Blueprint $table) use ($user) {
             $table->id();
             $table->foreignId('email_draft_id')->index()->constrained('email_composer_drafts')->cascadeOnDelete();
-            $table->foreignId('user_id')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignIdFor($user, 'user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('reviewer_name')->nullable();
             $table->string('reviewer_email')->nullable();
             $table->text('comment');
