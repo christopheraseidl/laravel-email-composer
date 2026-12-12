@@ -72,6 +72,7 @@ return [
     ],
     'notifications' => [
         'feedback_sent' => 'Feedback sent',
+        'not_submitted' => 'Draft not submitted',
         'not_approved' => 'Draft not approved',
         'not_returned' => 'Draft not returned',
         'not_sent' => 'Draft not sent',
@@ -86,6 +87,7 @@ return [
         'resumed' => '{1} Sending to 1 recipient.|[2,*] Sending to :count recipients.',
         'not_retried' => 'Retry not started',
         'test_not_sent' => 'Test email not sent',
+        'test_email_failed' => 'Cannot send the test email to :email: :error',
         'test_sent' => 'Test email sent',
         'test_sent_body' => 'Sent to :emails.',
         'invalid_email' => ':input is not a valid email address.',

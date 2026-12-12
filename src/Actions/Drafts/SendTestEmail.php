@@ -3,10 +3,13 @@
 namespace CSeidl\EmailComposer\Actions\Drafts;
 
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
+use CSeidl\EmailComposer\Exceptions\EmailComposerException;
 use CSeidl\EmailComposer\Exceptions\InvalidTestAddresses;
+use CSeidl\EmailComposer\Exceptions\TestEmailNotSent;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Facades\Validator;
+use Throwable;
 
 /**
  * Sends the draft to the given addresses, outside its audience and its
@@ -25,6 +28,7 @@ class SendTestEmail
      * @param  array<int, string>  $emails
      *
      * @throws InvalidTestAddresses when the addresses fail validation
+     * @throws TestEmailNotSent when the sender fails; later addresses are not tried
      */
     public function __invoke(EmailDraft $draft, array $emails, string $locale): void
     {
@@ -43,7 +47,15 @@ class SendTestEmail
         }
 
         foreach ($emails as $email) {
-            $this->sender->send($draft, Recipient::forTestSend($email, $locale), $locale);
+            try {
+                $this->sender->send($draft, Recipient::forTestSend($email, $locale), $locale);
+            } catch (EmailComposerException $e) {
+                throw $e;
+            } catch (Throwable $e) {
+                report($e);
+
+                throw TestEmailNotSent::for($email, $e);
+            }
         }
     }
 }

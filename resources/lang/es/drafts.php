@@ -72,6 +72,7 @@ return [
     ],
     'notifications' => [
         'feedback_sent' => 'Comentario enviado',
+        'not_submitted' => 'Borrador no enviado a revisión',
         'not_approved' => 'Borrador no aprobado',
         'not_returned' => 'Borrador no devuelto',
         'not_sent' => 'Borrador no enviado',
@@ -86,6 +87,7 @@ return [
         'resumed' => '{1} Se envía a 1 destinatario.|[2,*] Se envía a :count destinatarios.',
         'not_retried' => 'Reintento no iniciado',
         'test_not_sent' => 'Correo de prueba no enviado',
+        'test_email_failed' => 'No se puede enviar el correo de prueba a :email: :error',
         'test_sent' => 'Correo de prueba enviado',
         'test_sent_body' => 'Enviado a :emails.',
         'invalid_email' => ':input no es una dirección de correo válida.',

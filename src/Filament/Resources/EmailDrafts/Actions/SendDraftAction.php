@@ -4,6 +4,7 @@ namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions;
 
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SummarizeSend;
+use CSeidl\EmailComposer\Exceptions\EmailComposerException;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -43,7 +44,7 @@ class SendDraftAction
     {
         try {
             $summary = app(SummarizeSend::class)($draft);
-        } catch (\DomainException $e) {
+        } catch (EmailComposerException $e) {
             return $e->getMessage();
         }
 
