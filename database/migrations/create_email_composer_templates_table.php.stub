@@ -15,13 +15,11 @@ return new class extends Migration
             $table->id();
             $table->string('key')->unique();
             $table->string('name');
-            $table->text('body');
-            $table->json('placeholders')->nullable(); // array of {{ placeholder }} names declared by the template
-            $table->text('css')->nullable();
+            $table->mediumText('body');
+            $table->json('placeholders')->nullable(); // array of [[ placeholder ]] names declared by the template
+            $table->mediumText('css')->nullable();
             $table->softDeletes();
             $table->timestamps();
-
-            $table->index('key');
         });
     }
 
