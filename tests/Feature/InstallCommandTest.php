@@ -173,11 +173,13 @@ it('prints the composer command when composer require fails', function () {
     }
 });
 
-it('prints the ability resolver and plugin next steps', function () {
+it('prints the ability resolver, worker, scheduler and plugin next steps', function () {
     try {
         $this->artisan('email-composer:install', ['--filament' => true])
             ->expectsConfirmation('Would you like to run the migrations now?', 'no')
             ->expectsOutputToContain('resolveAbilityUsing')
+            ->expectsOutputToContain('php artisan queue:work')
+            ->expectsOutputToContain('php artisan schedule:work')
             ->expectsOutputToContain('->plugin(EmailComposerPlugin::make())')
             ->expectsOutputToContain('->databaseNotifications()')
             ->doesntExpectOutputToContain('composer require')
