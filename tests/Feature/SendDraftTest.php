@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
 use CSeidl\EmailComposer\Actions\Drafts\CancelSend;
+use CSeidl\EmailComposer\Actions\Drafts\QueueSends;
 use CSeidl\EmailComposer\Actions\Drafts\ReturnDraftToDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
@@ -13,6 +14,7 @@ use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\EditEmailDraft;
+use CSeidl\EmailComposer\Jobs\QueueSendsJob;
 use CSeidl\EmailComposer\Jobs\SendEmailJob;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
@@ -22,6 +24,7 @@ use Illuminate\Contracts\Queue\Queue as QueueContract;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -90,7 +93,7 @@ function pivotIds(EmailDraft $draft): array
 }
 
 it('queues one send job per recipient on the configured queue', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     $draft = approvedDraftWithRecipients(3);
 
     app(SendDraft::class)($draft);
@@ -101,6 +104,18 @@ it('queues one send job per recipient on the configured queue', function () {
         ->and($draft->recipients()->wherePivotNull('queued_at')->count())->toBe(0);
 });
 
+it('pushes QueueSendsJob on the configured queue', function () {
+    Queue::fake();
+    config()->set('email-composer.queue.connection', 'database');
+    $draft = approvedDraftWithRecipients(2);
+
+    app(SendDraft::class)($draft);
+
+    Queue::assertPushed(QueueSendsJob::class, fn (QueueSendsJob $job) => $job->draft->is($draft)
+        && $job->connection === 'database'
+        && $job->queue === 'emails');
+});
+
 it('pushes the send jobs in chunks of bulk.chunk_size', function () {
     config()->set('email-composer.bulk.chunk_size', 2);
     $chunks = [];
@@ -109,8 +124,10 @@ it('pushes the send jobs in chunks of bulk.chunk_size', function () {
         $chunks[] = count($jobs);
     });
     $this->mock(QueueFactory::class)->shouldReceive('connection')->with('sync')->andReturn($queue);
+    $draft = approvedDraftWithRecipients(5);
+    $draft->update(['status' => EmailDraftStatus::Sending]);
 
-    app(SendDraft::class)(approvedDraftWithRecipients(5));
+    app(QueueSends::class)($draft);
 
     expect($chunks)->toBe([2, 2, 1]);
 });
@@ -144,7 +161,7 @@ it('marks the draft sending when it is dispatched', function () {
 });
 
 it('refuses a second dispatch of a draft that is already sending', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     $draft = approvedDraftWithRecipients(1);
     $stale = EmailDraft::find($draft->getKey());
 
@@ -256,7 +273,7 @@ it('sends through EmailComposer::send with the SendDraft bound in the container'
 });
 
 it('sends from the Filament send action', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     $draft = approvedDraftWithRecipients(2);
 
     livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])->callAction('send');
@@ -379,7 +396,7 @@ it('queues only what the rate limit has room for, and the rest on later schedule
 });
 
 it('queues a row again once its job has been gone longer than a job may retry', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     $draft = approvedDraftWithRecipients(1);
 
     app(SendDraft::class)($draft);
@@ -392,6 +409,47 @@ it('queues a row again once its job has been gone longer than a job may retry', 
     $this->artisan('email-composer:queue-sends');
 
     Queue::assertPushed(SendEmailJob::class, 2);
+});
+
+it('stops a run whose time is up, and the next run continues', function () {
+    Queue::fake([SendEmailJob::class]);
+    config()->set('email-composer.bulk.chunk_size', 1);
+    $draft = approvedDraftWithRecipients(3);
+    $stamps = 0;
+    DB::listen(function (QueryExecuted $event) use (&$stamps) {
+        if (preg_match('/^update .email_composer_draft_recipient. set .queued_at/', $event->sql) && ++$stamps === 1) {
+            $this->travel(QueueSends::RUN_SECONDS + 1)->seconds();
+        }
+    });
+
+    app(SendDraft::class)($draft);
+
+    Queue::assertPushed(SendEmailJob::class, 1);
+    expect($draft->fresh()->status)->toBe(EmailDraftStatus::Sending);
+
+    $this->artisan('email-composer:queue-sends');
+
+    expect(sortedIds(Queue::pushed(SendEmailJob::class)->map(fn (SendEmailJob $job) => $job->recipient->id)))
+        ->toBe(pivotIds($draft));
+});
+
+it('queues each recipient once when a second run starts after the first run\'s lock expired', function () {
+    Queue::fake([SendEmailJob::class]);
+    $draft = approvedDraftWithRecipients(3);
+    $draft->update(['status' => EmailDraftStatus::Sending]);
+    $reads = 0;
+    DB::listen(function (QueryExecuted $event) use ($draft, &$reads) {
+        if (preg_match('/^select .* from .email_composer_draft_recipient. .* order by .recipient_id. asc limit/', $event->sql) && ++$reads === 1) {
+            Cache::lock("email-composer:queue-sends:{$draft->id}")->forceRelease();
+            app(QueueSends::class)($draft->fresh());
+        }
+    });
+
+    app(QueueSends::class)($draft);
+
+    expect($reads)->toBeGreaterThan(0)
+        ->and(sortedIds(Queue::pushed(SendEmailJob::class)->map(fn (SendEmailJob $job) => $job->recipient->id)))
+        ->toBe(pivotIds($draft));
 });
 
 it('cancels every recipient not sent yet at once', function () {
@@ -410,7 +468,7 @@ it('cancels every recipient not sent yet at once', function () {
 });
 
 it('queues no more sends than the rate limit has room for, counting those still queued', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     config(['email-composer.queue.rate_limit_per_minute' => 2]);
     $draft = approvedDraftWithRecipients(5);
 
@@ -475,7 +533,7 @@ it('sends once to each recipient when the scheduled run comes as the draft is ma
 });
 
 it('leaves no pending row on a cancelled draft when a cancel comes while the delivery rows are written', function () {
-    Queue::fake();
+    Queue::fake([SendEmailJob::class]);
     Recipient::factory()->count(3)->create();
     $draft = EmailDraft::factory()->approved()->create(['audience' => EmailAudience::All]);
     $inserts = onDeliveryInsert(fn () => rescue(fn () => app(CancelSend::class)(EmailDraft::find($draft->id)), report: false));
