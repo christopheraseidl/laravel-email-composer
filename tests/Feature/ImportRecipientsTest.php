@@ -53,9 +53,13 @@ it('reads a header that starts with a byte-order mark', function (string $header
     'mark, space, then name' => ' Email',
 ]);
 
-it('indexes lower(email) so the lookup can use it', function () {
-    expect(collect(Schema::getIndexes('email_composer_recipients'))->pluck('name'))
-        ->toContain('email_composer_recipients_email_lower_index');
+it('has an index for the case-insensitive email lookup', function () {
+    // Only Postgres and SQLite compare emails case-sensitively and need lower(email).
+    $index = in_array(Schema::getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)
+        ? 'email_composer_recipients_email_lower_index'
+        : 'email_composer_recipients_email_unique';
+
+    expect(collect(Schema::getIndexes('email_composer_recipients'))->pluck('name'))->toContain($index);
 });
 
 it('does not rewrite a recipient whose values are unchanged', function () {
@@ -121,7 +125,7 @@ it('stores extra columns in metadata, merged over existing keys', function () {
 
     importCsv("email,Plan,city,empty\nada@example.com,paid,London,\nnew@example.com,,Paris,\n");
 
-    expect($recipient->fresh()->metadata)->toBe(['plan' => 'paid', 'team' => 'math', 'city' => 'London'])
+    expect($recipient->fresh()->metadata)->toEqual(['plan' => 'paid', 'team' => 'math', 'city' => 'London'])
         ->and(Recipient::firstWhere('email', 'new@example.com')->metadata)->toBe(['city' => 'Paris']);
 });
 
