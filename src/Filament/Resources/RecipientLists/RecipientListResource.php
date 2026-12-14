@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Filament\Resources\RecipientLists;
 
 use BackedEnum;
+use CSeidl\EmailComposer\Filament\Concerns\BindsTrashedRecords;
 use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
 use CSeidl\EmailComposer\Filament\Concerns\HasLocaleCasedLabels;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\CreateRecipientList;
@@ -16,14 +17,13 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 /**
  * @internal
  */
 class RecipientListResource extends Resource
 {
+    use BindsTrashedRecords;
     use HasEmailComposerNavigation;
     use HasLocaleCasedLabels;
 
@@ -69,13 +69,5 @@ class RecipientListResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('email-composer::recipient_lists.plural_label');
-    }
-
-    public static function getRecordRouteBindingEloquentQuery(): Builder
-    {
-        return parent::getRecordRouteBindingEloquentQuery()
-            ->withoutGlobalScopes([
-                SoftDeletingScope::class,
-            ]);
     }
 }

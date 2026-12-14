@@ -14,7 +14,10 @@ use Illuminate\View\View;
  */
 class UnsubscribeController
 {
-    public function __construct(protected ConfigService $config) {}
+    public function __construct(
+        protected ConfigService $config,
+        protected UnsubscribeRecipient $unsubscribeRecipient,
+    ) {}
 
     public function show(Request $request, Recipient $recipient): View
     {
@@ -28,7 +31,7 @@ class UnsubscribeController
 
     public function store(Recipient $recipient): View
     {
-        app(UnsubscribeRecipient::class)($recipient);
+        ($this->unsubscribeRecipient)($recipient);
 
         $this->useRecipientLocale($recipient);
 

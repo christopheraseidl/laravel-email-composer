@@ -18,7 +18,7 @@ class QueueSendsCommand extends Command
 
     public function handle(QueueSends $queueSends): int
     {
-        EmailDraft::where('status', EmailDraftStatus::Sending)->each(fn (EmailDraft $draft) => $queueSends($draft));
+        EmailDraft::inStatus(EmailDraftStatus::Sending)->each(fn (EmailDraft $draft) => $queueSends($draft));
 
         return self::SUCCESS;
     }

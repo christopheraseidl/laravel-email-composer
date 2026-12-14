@@ -361,13 +361,6 @@ class EmailDraft extends Model
 
     /** @param Builder<self> $query */
     #[Scope]
-    protected function ownedBy(Builder $query, int $userId): void
-    {
-        $query->where('author_id', $userId);
-    }
-
-    /** @param Builder<self> $query */
-    #[Scope]
     protected function inStatus(Builder $query, EmailDraftStatus $status): void
     {
         $query->where('status', $status->value);

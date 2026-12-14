@@ -95,7 +95,7 @@ class Recipient extends Model
     #[Scope]
     protected function subscribed(Builder $query): void
     {
-        $query->whereNull('unsubscribed_at');
+        $query->whereNull($query->qualifyColumn('unsubscribed_at'));
     }
 
     /**
@@ -106,6 +106,6 @@ class Recipient extends Model
     #[Scope]
     protected function unsubscribed(Builder $query): void
     {
-        $query->whereNotNull('unsubscribed_at');
+        $query->whereNotNull($query->qualifyColumn('unsubscribed_at'));
     }
 }

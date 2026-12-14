@@ -194,15 +194,6 @@ it('reports no missing placeholders when every value resolves', function () {
     expect($draft->missingPlaceholders('en'))->toBe([]);
 });
 
-it('scopes drafts to their author', function () {
-    $user = UserFactory::new()->create();
-    $mine = EmailDraft::factory()->count(2)->create(['author_id' => $user->getKey()]);
-    EmailDraft::factory()->create();
-
-    expect(EmailDraft::query()->ownedBy($user->getKey())->pluck('id')->all())
-        ->toBe($mine->pluck('id')->all());
-});
-
 it('scopes drafts to a status', function () {
     $underReview = EmailDraft::factory()->underReview()->create();
     EmailDraft::factory()->create();
