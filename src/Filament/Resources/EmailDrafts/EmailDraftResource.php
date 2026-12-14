@@ -82,7 +82,7 @@ class EmailDraftResource extends Resource
         return EmailComposer::config()->locales();
     }
 
-    // Open the form in the panel's active language (set by LanguageSwitch).
+    // Open the form in the panel's active language.
     public static function getDefaultTranslatableLocale(): string
     {
         $locale = app()->getLocale();

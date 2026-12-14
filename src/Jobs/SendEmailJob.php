@@ -72,7 +72,7 @@ class SendEmailJob implements ShouldQueue
             return;
         }
 
-        // A full limit hands the row back to QueueSends, which queues it again when there is room.
+        // With a limit full, the row goes back to unqueued and the try is not counted.
         if (! $limiter->attempt()) {
             $this->updatePivot(['queued_at' => null]);
 

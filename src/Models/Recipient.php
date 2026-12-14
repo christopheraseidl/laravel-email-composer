@@ -47,10 +47,7 @@ class Recipient extends Model
     /** Set by forTestSend(); never stored. */
     protected bool $test = false;
 
-    /**
-     * An unsaved recipient for a test send. Mail to it carries no
-     * unsubscribe link and a "[Test] " subject prefix.
-     */
+    /** An unsaved recipient for a test send. */
     public static function forTestSend(string $email, string $locale): self
     {
         $recipient = new self(['name' => $email, 'email' => $email, 'locale' => $locale]);

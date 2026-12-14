@@ -8,8 +8,7 @@ use Illuminate\Cache\RateLimiting\Unlimited;
 use Illuminate\Support\Collection;
 
 /**
- * Reads and counts the limits of the `email-composer` rate limiter, which the
- * service provider registers from config and an app may register over.
+ * Reads and counts the limits of the `email-composer` rate limiter.
  *
  * @internal
  */
@@ -23,7 +22,7 @@ class SendRateLimiter
      * Reserves one send against every limit, or reserves nothing and returns false when
      * one is full. Each counter is incremented first and judged by the value the cache
      * returns, so two workers cannot both take the last slot, as they could between a
-     * separate read and increment. A send that then throws keeps its slot.
+     * separate read and increment. A reserved send is never given back.
      */
     public function attempt(): bool
     {

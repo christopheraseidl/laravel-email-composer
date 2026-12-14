@@ -8,8 +8,7 @@ use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
- * Cancels every recipient not sent yet, and the draft. A job already queued finds its
- * row cancelled and sends nothing; one already sending finishes.
+ * Cancels every recipient not sent yet, and the draft.
  *
  * A cancelled retry of a sent draft instead fails its recipients again, so they can be
  * retried, and leaves the draft sent.

@@ -16,7 +16,7 @@ class RecipientListSeeder extends Seeder
         $subscribed = Recipient::subscribed()->get()->shuffle();
         $newsletterMembers = $subscribed->take(20);
 
-        // Unsubscribed members stay on the list but get no mail
+        // 20 subscribed members and one unsubscribed
         $newsletter = RecipientList::factory()->create(['name' => 'Newsletter']);
         $newsletter->recipients()->attach($newsletterMembers->pluck('id'));
         $newsletter->recipients()->attach(Recipient::unsubscribed()->take(1)->pluck('id'));

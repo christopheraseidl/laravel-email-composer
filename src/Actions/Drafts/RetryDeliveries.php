@@ -11,7 +11,7 @@ use CSeidl\EmailComposer\Models\EmailDraft;
 
 /**
  * Sends a draft again to the chosen recipients it did not reach: those that failed or were
- * cancelled. The draft is sending until QueueSends finds none pending. Failure rows stay.
+ * cancelled. Marks the draft sending. Failure rows stay.
  *
  * @final
  */

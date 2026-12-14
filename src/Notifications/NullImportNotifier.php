@@ -8,8 +8,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Override;
 
 /**
- * The default without Filament: results go nowhere until the app binds its
- * own ImportNotifierInterface.
+ * Discards the results. An app binds its own ImportNotifierInterface to
+ * receive them.
  *
  * @internal
  */

@@ -19,7 +19,7 @@ return [
     ],
 
     // Where email templates live in the consuming app. Files dropped here
-    // are auto-discovered by the TemplateRegistry.
+    // are discovered automatically.
     'templates' => [
         'path' => resource_path('views/vendor/email-composer/templates'),
     ],
