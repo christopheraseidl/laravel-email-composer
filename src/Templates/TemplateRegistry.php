@@ -67,22 +67,6 @@ class TemplateRegistry
             ->reduce(fn (Collection $templates, string $path) => $templates->merge($this->pathTemplates($path)), collect());
     }
 
-    /** @return Collection<string, FileTemplate> keyed by `key` */
-    protected function pathTemplates(string $path): Collection
-    {
-        $files = collect(File::glob(rtrim($path, '/').'/*.html'))
-            ->map(fn ($file) => $this->loadFile($file));
-
-        $dupes = $files->pluck('key')->duplicates();
-        if ($dupes->isNotEmpty()) {
-            throw new \RuntimeException(
-                "Duplicate file template keys in [{$path}]: ".$dupes->unique()->implode(', ')
-            );
-        }
-
-        return $files->keyBy('key');
-    }
-
     public function loadFile(string $path): FileTemplate
     {
         $doc = YamlFrontMatter::parse(File::get($path));
@@ -114,5 +98,21 @@ class TemplateRegistry
             css: $css,
             sourcePath: $path,
         );
+    }
+
+    /** @return Collection<string, FileTemplate> keyed by `key` */
+    protected function pathTemplates(string $path): Collection
+    {
+        $files = collect(File::glob(rtrim($path, '/').'/*.html'))
+            ->map(fn ($file) => $this->loadFile($file));
+
+        $dupes = $files->pluck('key')->duplicates();
+        if ($dupes->isNotEmpty()) {
+            throw new \RuntimeException(
+                "Duplicate file template keys in [{$path}]: ".$dupes->unique()->implode(', ')
+            );
+        }
+
+        return $files->keyBy('key');
     }
 }

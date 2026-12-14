@@ -74,6 +74,48 @@ class ImportRecipientsJob implements ShouldQueue
         static::inLocale($this->locale, fn () => $this->import($split, $pruneStaleUploads, $notifier, $config));
     }
 
+    /**
+     * Handle an unexpected error before the parts are dispatched.
+     *
+     * @internal
+     */
+    public function failed(Throwable $e): void
+    {
+        EmailComposer::config()->storage()->delete($this->path);
+
+        $user = static::user($this->userId);
+
+        if ($user !== null) {
+            static::inLocale($this->locale, fn () => app(ImportNotifierInterface::class)
+                ->failed($user, __('email-composer::import.notifications.stopped')));
+        }
+    }
+
+    /**
+     * Total the parts' cached results and notify the user, if they still exist.
+     *
+     * @internal
+     */
+    public static function notifyTotals(string $importId, mixed $userId, int $parts, int $failed, string $locale): void
+    {
+        $result = ImportResult::combine(...array_map(
+            fn (int $part) => ImportResult::fromArray((array) Cache::pull(static::resultKey($importId, $part), [])),
+            range(0, $parts - 1),
+        ));
+
+        $user = static::user($userId);
+
+        if ($user !== null) {
+            static::inLocale($locale, fn () => app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts));
+        }
+    }
+
+    /** @internal */
+    public static function resultKey(string $importId, int $part): string
+    {
+        return "email-composer:import:{$importId}:{$part}";
+    }
+
     protected function import(
         SplitImportFile $split,
         PruneStaleImportUploads $pruneStaleUploads,
@@ -133,48 +175,6 @@ class ImportRecipientsJob implements ShouldQueue
             ->onQueue($config->queueName())
             ->finally(static fn (Batch $batch) => static::notifyTotals($importId, $userId, $count, $batch->failedJobs, $locale))
             ->dispatch();
-    }
-
-    /**
-     * Handle an unexpected error before the parts are dispatched.
-     *
-     * @internal
-     */
-    public function failed(Throwable $e): void
-    {
-        EmailComposer::config()->storage()->delete($this->path);
-
-        $user = static::user($this->userId);
-
-        if ($user !== null) {
-            static::inLocale($this->locale, fn () => app(ImportNotifierInterface::class)
-                ->failed($user, __('email-composer::import.notifications.stopped')));
-        }
-    }
-
-    /**
-     * Total the parts' cached results and notify the user, if they still exist.
-     *
-     * @internal
-     */
-    public static function notifyTotals(string $importId, mixed $userId, int $parts, int $failed, string $locale): void
-    {
-        $result = ImportResult::combine(...array_map(
-            fn (int $part) => ImportResult::fromArray((array) Cache::pull(static::resultKey($importId, $part), [])),
-            range(0, $parts - 1),
-        ));
-
-        $user = static::user($userId);
-
-        if ($user !== null) {
-            static::inLocale($locale, fn () => app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts));
-        }
-    }
-
-    /** @internal */
-    public static function resultKey(string $importId, int $part): string
-    {
-        return "email-composer:import:{$importId}:{$part}";
     }
 
     /** CsvReader uses SplFileObject, which needs a local path. */

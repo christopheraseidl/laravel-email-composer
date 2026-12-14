@@ -10,6 +10,14 @@ use Illuminate\Contracts\Auth\Authenticatable;
  */
 class RecipientPolicy extends ResourcePolicy
 {
+    /**
+     * Determine whether the user can import models from a CSV.
+     */
+    public function import(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, 'import-recipients');
+    }
+
     protected function singular(): string
     {
         return 'recipient';
@@ -18,13 +26,5 @@ class RecipientPolicy extends ResourcePolicy
     protected function plural(): string
     {
         return 'recipients';
-    }
-
-    /**
-     * Determine whether the user can import models from a CSV.
-     */
-    public function import(Authenticatable $user): bool
-    {
-        return EmailComposer::userCan($user, 'import-recipients');
     }
 }
