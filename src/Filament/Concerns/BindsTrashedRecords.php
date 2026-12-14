@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 /**
  * Lets a resource's pages open trashed records as well as live ones.
- * 
+ *
  * @internal
  */
 trait BindsTrashedRecords
