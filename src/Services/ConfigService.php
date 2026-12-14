@@ -211,7 +211,7 @@ class ConfigService
     }
 
     /**
-     * The host app's user model, which drafts and feedback belong to.
+     * The host app's user model.
      *
      * @return class-string<Model>
      */

@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Traits\Localizable;
 
 /**
- * Imports one part split off by ImportRecipientsJob and caches its counts
- * for the batch's report. Encrypted, since the rows hold email addresses.
+ * Imports one part of a CSV and caches its counts. Encrypted, since the rows
+ * hold email addresses.
  *
  * @internal
  */

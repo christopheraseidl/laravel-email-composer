@@ -26,7 +26,7 @@ class FeedbackRelationManager extends RelationManager
 
     protected static string $relationship = 'feedback';
 
-    // Re-renders the table when the page's Add feedback action saves a comment.
+    // Listening for the event is enough to re-render the table.
     #[On(self::REFRESH_EVENT)]
     public function refreshFeedback(): void {}
 

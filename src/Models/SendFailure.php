@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One send that threw. Each used a rate limit slot.
+ * One send that threw.
  *
  * @property int $email_draft_id
  * @property int $recipient_id

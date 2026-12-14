@@ -56,7 +56,7 @@ class TestCase extends Orchestra
             $migration->up();
         }
 
-        // Tests that check denial flush this or register a narrower resolver.
+        // Allows every ability. To test denial, flush this or register a narrower resolver.
         EmailComposer::resolveAbilityUsing(fn () => true);
 
         $this->actingAs(User::factory()->create());

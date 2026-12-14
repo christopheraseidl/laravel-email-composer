@@ -27,7 +27,7 @@ enum EmailDeliveryStatus: string
     }
 
     /**
-     * The statuses retry and resume send again.
+     * The statuses of a recipient the send did not reach.
      *
      * @return list<self>
      */

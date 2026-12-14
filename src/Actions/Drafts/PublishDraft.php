@@ -9,8 +9,8 @@ use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Services\ConfigService;
 
 /**
- * Renders the draft once per locale and stores each as private text. Only the
- * app reads these, never by URL.
+ * Renders the draft once per locale and stores each as private text, since none
+ * is served by URL.
  *
  * @internal
  */
