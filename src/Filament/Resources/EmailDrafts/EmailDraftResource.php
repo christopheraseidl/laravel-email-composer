@@ -4,6 +4,7 @@ namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts;
 
 use BackedEnum;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Filament\Concerns\BindsTrashedRecords;
 use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
 use CSeidl\EmailComposer\Filament\Concerns\HasLocaleCasedLabels;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\CreateEmailDraft;
@@ -18,8 +19,6 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 use LaraZeus\SpatieTranslatable\Resources\Concerns\Translatable;
 
 /**
@@ -27,6 +26,7 @@ use LaraZeus\SpatieTranslatable\Resources\Concerns\Translatable;
  */
 class EmailDraftResource extends Resource
 {
+    use BindsTrashedRecords;
     use HasEmailComposerNavigation;
     use HasLocaleCasedLabels;
     use Translatable;
@@ -90,13 +90,5 @@ class EmailDraftResource extends Resource
         return in_array($locale, static::getTranslatableLocales(), true)
             ? $locale
             : static::getTranslatableLocales()[0];
-    }
-
-    public static function getRecordRouteBindingEloquentQuery(): Builder
-    {
-        return parent::getRecordRouteBindingEloquentQuery()
-            ->withoutGlobalScopes([
-                SoftDeletingScope::class,
-            ]);
     }
 }

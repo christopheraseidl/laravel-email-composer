@@ -23,17 +23,15 @@ class SummarizeSend
             ?? throw NoRecipients::for($draft, 'summary_list_missing');
 
         $recipient = new Recipient;
-        $unsubscribedAt = $recipient->qualifyColumn('unsubscribed_at');
         $locale = $recipient->qualifyColumn('locale');
 
         $total = (clone $query)->count();
-        $skipped = (clone $query)->whereNotNull($unsubscribedAt)->count();
+        $skipped = (clone $query)->unsubscribed()->count();
 
         $sentTo = $draft->deliveries()->inStatus(EmailDeliveryStatus::Sent)->select('recipient_id');
-        $resent = (clone $query)->whereNull($unsubscribedAt)->whereIn($recipient->getQualifiedKeyName(), $sentTo)->count();
+        $resent = (clone $query)->subscribed()->whereIn($recipient->getQualifiedKeyName(), $sentTo)->count();
 
-        $rows = (clone $query)->toBase()
-            ->whereNull($unsubscribedAt)
+        $rows = (clone $query)->subscribed()->toBase()
             ->groupBy($locale)
             ->select($locale)
             ->selectRaw('count(*) as aggregate')
