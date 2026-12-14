@@ -47,29 +47,6 @@ class ManageEmailTheme extends Page
         $this->form->fill($this->record->only(self::FIELDS));
     }
 
-    protected function getHeaderActions(): array
-    {
-        return [
-            Action::make('save')
-                ->label(__('email-composer::theme.actions.save'))
-                ->authorize(fn (): bool => $this->canUpdate())
-                ->action(fn () => $this->save()),
-            Action::make('restoreDefault')
-                ->label(__('email-composer::theme.actions.restore_default'))
-                ->color('gray')
-                ->requiresConfirmation()
-                ->modalHeading(__('email-composer::theme.restore_default.heading'))
-                ->modalDescription(__('email-composer::theme.restore_default.description'))
-                ->authorize(fn (): bool => $this->canUpdate())
-                ->action(function (): void {
-                    app(UpdateTheme::class)($this->record, ['css' => EmailTheme::defaultCss()]);
-                    $this->form->fill($this->record->only(self::FIELDS));
-
-                    Notification::make()->success()->title(__('email-composer::theme.notifications.default_restored'))->send();
-                }),
-        ];
-    }
-
     public function content(Schema $schema): Schema
     {
         return $schema
@@ -149,6 +126,29 @@ class ManageEmailTheme extends Page
     public static function canAccess(): bool
     {
         return Gate::allows('view', EmailTheme::current());
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('save')
+                ->label(__('email-composer::theme.actions.save'))
+                ->authorize(fn (): bool => $this->canUpdate())
+                ->action(fn () => $this->save()),
+            Action::make('restoreDefault')
+                ->label(__('email-composer::theme.actions.restore_default'))
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalHeading(__('email-composer::theme.restore_default.heading'))
+                ->modalDescription(__('email-composer::theme.restore_default.description'))
+                ->authorize(fn (): bool => $this->canUpdate())
+                ->action(function (): void {
+                    app(UpdateTheme::class)($this->record, ['css' => EmailTheme::defaultCss()]);
+                    $this->form->fill($this->record->only(self::FIELDS));
+
+                    Notification::make()->success()->title(__('email-composer::theme.notifications.default_restored'))->send();
+                }),
+        ];
     }
 
     protected function canUpdate(): bool

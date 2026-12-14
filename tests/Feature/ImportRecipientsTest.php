@@ -7,12 +7,12 @@ use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Support\CsvReader;
 
+afterEach(fn () => array_map(unlink(...), glob(csvFixturePrefix().'*') ?: []));
+
 function importCsv(string $contents, ?RecipientList $list = null): ImportResult
 {
     return app(ImportRecipients::class)(app(CsvReader::class)->rows(csvFixture($contents), ['email']), $list);
 }
-
-afterEach(fn () => array_map(unlink(...), glob(csvFixturePrefix().'*') ?: []));
 
 it('creates recipients, falling back to the email for a missing name', function () {
     $result = importCsv("email,name,locale\nada@example.com,Ada,es\ngrace@example.com,,\n");

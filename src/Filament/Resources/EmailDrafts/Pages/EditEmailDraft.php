@@ -31,20 +31,20 @@ class EditEmailDraft extends EditRecord
 
     protected static string $resource = EmailDraftResource::class;
 
-    // Drafts that have left draft status open read-only, so reviewers can
-    // reach the feedback relation manager. Saving still needs `update`.
-    #[Override]
-    protected function authorizeAccess(): void
-    {
-        abort_unless(static::getResource()::canView($this->getRecord()), 403);
-    }
-
     #[Override]
     public function save(bool $shouldRedirect = true, bool $shouldSendSavedNotification = true): void
     {
         abort_unless(static::getResource()::canEdit($this->getRecord()), 403);
 
         parent::save($shouldRedirect, $shouldSendSavedNotification);
+    }
+
+    // Drafts that have left draft status open read-only, so reviewers can
+    // reach the feedback relation manager. Saving still needs `update`.
+    #[Override]
+    protected function authorizeAccess(): void
+    {
+        abort_unless(static::getResource()::canView($this->getRecord()), 403);
     }
 
     #[Override]
