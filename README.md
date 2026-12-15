@@ -373,6 +373,15 @@ table's trashed filter.
 front of the app changes the scheme or host it sees. Trust the proxy
 (`$middleware->trustProxies(at: '*')`) and set `APP_URL` to the public URL.
 
+**Every Filament page returns 500 on Postgres, with "operator does not exist:
+text ->> unknown".** The `notifications` table's `data` column is `text`, and
+Filament's database notifications need `json`. Add a migration whose `up()`
+runs:
+
+```php
+DB::statement('alter table notifications alter column data type json using data::json');
+```
+
 **A draft stays `sending`.** The scheduler is not running (see
 [Sending](#sending)).
 

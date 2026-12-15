@@ -4,6 +4,7 @@ namespace CSeidl\EmailComposer\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Schema;
 
@@ -32,8 +33,9 @@ class InstallCommand extends Command
         }
 
         // Panel imports report back through Filament database notifications.
-        if (class_exists('Filament\Panel')) {
-            $this->ensureTable('notifications', null, 'notifications', 'make:notifications-table');
+        if (class_exists('Filament\Panel')
+            && $this->ensureTable('notifications', null, 'notifications', 'make:notifications-table')) {
+            $this->storeNotificationDataAsJson();
         }
 
         foreach (['config', 'migrations'] as $tag) {
@@ -53,7 +55,10 @@ class InstallCommand extends Command
         return self::SUCCESS;
     }
 
-    private function ensureTable(string $label, ?string $connection, string $table, string $command): void
+    /**
+     * Returns true when it created the migration.
+     */
+    private function ensureTable(string $label, ?string $connection, string $table, string $command): bool
     {
         try {
             $exists = Schema::connection($connection)->hasTable($table);
@@ -64,12 +69,38 @@ class InstallCommand extends Command
         if ($exists) {
             $this->info("{$label} table already exists");
 
+            return false;
+        }
+
+        if ($this->callSilently($command) !== self::SUCCESS) {
+            $this->info("{$label} migration already present, run migrate");
+
+            return false;
+        }
+
+        $this->info("created {$label} migration");
+
+        return true;
+    }
+
+    /**
+     * Filament reads `data` as JSON, which Postgres refuses on a `text` column.
+     * `json` works on MySQL and SQLite too.
+     */
+    private function storeNotificationDataAsJson(): void
+    {
+        $migrations = File::glob(database_path('migrations/*_create_notifications_table.php'));
+        $migration = end($migrations);
+
+        if ($migration === false) {
             return;
         }
 
-        $this->callSilently($command) === self::SUCCESS
-            ? $this->info("created {$label} migration")
-            : $this->info("{$label} migration already present, run migrate");
+        File::put($migration, str_replace(
+            "\$table->text('data');",
+            "\$table->json('data');",
+            File::get($migration),
+        ));
     }
 
     private function configureFilament(): void
