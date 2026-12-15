@@ -8,6 +8,7 @@ use HTMLPurifier;
 use HTMLPurifier_Config;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Traits\Localizable;
 use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
 
 /**
@@ -15,6 +16,8 @@ use TijsVerkoyen\CssToInlineStyles\CssToInlineStyles;
  */
 class TemplateRenderer
 {
+    use Localizable;
+
     /**
      * @param  array<string, string>  $values  placeholder name => value, already resolved to one locale
      */
@@ -24,7 +27,8 @@ class TemplateRenderer
         $body = $this->sanitize($this->interpolate($template->body, $values));
         $css = $this->assembleCss($theme, $template);
 
-        $html = View::make('email-composer::layout', compact('body', 'css', 'locale', 'theme'))->render();
+        $data = compact('body', 'css', 'locale', 'theme');
+        $html = $this->withLocale($locale, fn () => View::make('email-composer::layout', $data)->render());
 
         return (new CssToInlineStyles)->convert($html, $css);
     }

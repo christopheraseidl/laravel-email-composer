@@ -176,3 +176,15 @@ it('renders an uploaded logo from the public disk', function () {
     expect(renderTemplate(template()))
         ->toContain('src="'.Storage::disk('public')->url('email-composer/logos/logo.png').'"');
 });
+
+it('renders the layout text in the given locale and restores the app locale', function () {
+    app()->setLocale('en');
+    useTranslatedLayout();
+
+    $html = (new TemplateRenderer)->render(template(), [], 'es');
+
+    expect($html)
+        ->toContain('Línea de diseño en español')
+        ->not->toContain('English layout line')
+        ->and(app()->getLocale())->toBe('en');
+});

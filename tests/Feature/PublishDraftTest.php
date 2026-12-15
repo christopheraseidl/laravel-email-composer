@@ -162,3 +162,20 @@ it('unpublishes a draft that was never published', function () {
 
     expect($draft->fresh()->public_files)->toBeNull();
 });
+
+it('renders the layout text of each copy in its own locale', function () {
+    app()->setLocale('en');
+    useTranslatedLayout();
+    $draft = publishableDraft(['subject' => ['en' => 'Welcome', 'es' => 'Bienvenido']]);
+
+    $paths = app(PublishDraft::class)($draft);
+    $disk = Storage::disk(config('email-composer.storage.disk'));
+
+    expect($disk->get($paths['en']))
+        ->toContain('English layout line')
+        ->not->toContain('Línea de diseño en español');
+
+    expect($disk->get($paths['es']))
+        ->toContain('Línea de diseño en español')
+        ->not->toContain('English layout line');
+});
