@@ -3,6 +3,7 @@
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Tests\TestCase;
+use Illuminate\Support\Facades\View;
 
 uses(TestCase::class)->in(__DIR__);
 
@@ -52,4 +53,12 @@ function draftWithTemplate(array $attributes = [], array $placeholders = ['greet
         'email_template_id' => $template->id,
         ...$attributes,
     ]);
+}
+
+/** Swap in a layout with one translated line, in English and Spanish. */
+function useTranslatedLayout(): void
+{
+    View::prependNamespace('email-composer', __DIR__.'/Fixtures/views');
+    app('translator')->addLines(['layout-fixture.line' => 'English layout line'], 'en');
+    app('translator')->addLines(['layout-fixture.line' => 'Línea de diseño en español'], 'es');
 }
