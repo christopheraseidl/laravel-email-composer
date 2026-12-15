@@ -78,7 +78,12 @@ it('generates the notifications migration when the table is missing', function (
             ->expectsOutputToContain('created notifications migration')
             ->assertSuccessful();
 
-        expect(File::glob(database_path('migrations/*_create_notifications_table.php')))->toHaveCount(1);
+        $migrations = File::glob(database_path('migrations/*_create_notifications_table.php'));
+
+        expect($migrations)->toHaveCount(1)
+            ->and(File::get($migrations[0]))
+            ->toContain("\$table->json('data');")
+            ->not->toContain("\$table->text('data');");
     } finally {
         deletePublishedInstallFiles();
     }
