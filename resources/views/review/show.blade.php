@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light dark">
-    <title>{{ __('email-composer::review.title', ['subject' => $subject], $locale) }}</title>
+    <title>{{ __('email-composer::review.title', ['subject' => $subject]) }}</title>
     {{-- Filament's bundled Inter, when the host app has published Filament's assets. --}}
     @if (is_file(public_path('fonts/filament/filament/inter/index.css')))
         <link rel="stylesheet" href="{{ asset('fonts/filament/filament/inter/index.css') }}">
@@ -177,13 +177,13 @@
     <main class="page">
         <header class="header">
             <div class="header-text">
-                <p class="eyebrow">{{ __('email-composer::review.eyebrow', [], $locale) }}</p>
+                <p class="eyebrow">{{ __('email-composer::review.eyebrow') }}</p>
                 <h1 class="heading">{{ $subject }}</h1>
-                <p class="subheading">{{ __('email-composer::review.description', [], $locale) }}</p>
+                <p class="subheading">{{ __('email-composer::review.description') }}</p>
             </div>
 
             @if ($localeLinks->count() > 1)
-                <nav class="tabs" aria-label="{{ __('email-composer::review.locale', [], $locale) }}">
+                <nav class="tabs" aria-label="{{ __('email-composer::review.locale') }}">
                     @foreach ($localeLinks as $code => $link)
                         <a class="tab" href="{{ $link }}" hreflang="{{ $code }}" @if ($code === $locale) aria-current="page" @endif>{{ $code }}</a>
                     @endforeach
@@ -203,39 +203,39 @@
         <div class="layout">
             <section class="section" aria-labelledby="preview-heading">
                 <div class="section-header">
-                    <h2 class="section-heading" id="preview-heading">{{ __('email-composer::review.sections.preview', [], $locale) }}</h2>
+                    <h2 class="section-heading" id="preview-heading">{{ __('email-composer::review.sections.preview') }}</h2>
                 </div>
                 <iframe class="preview" srcdoc="{{ $html }}" title="{{ $subject }}" sandbox></iframe>
             </section>
 
             <section class="section" aria-labelledby="feedback-heading">
                 <div class="section-header">
-                    <h2 class="section-heading" id="feedback-heading">{{ __('email-composer::review.sections.feedback', [], $locale) }}</h2>
-                    <p class="section-description">{{ __('email-composer::review.sections.feedback_description', [], $locale) }}</p>
+                    <h2 class="section-heading" id="feedback-heading">{{ __('email-composer::review.sections.feedback') }}</h2>
+                    <p class="section-description">{{ __('email-composer::review.sections.feedback_description') }}</p>
                 </div>
 
                 <form class="section-content form" method="POST" action="{{ $action }}">
                     @csrf
 
                     <div class="field">
-                        <label class="label" for="reviewer_name">{{ __('email-composer::review.fields.name', [], $locale) }}<span class="required">*</span></label>
+                        <label class="label" for="reviewer_name">{{ __('email-composer::review.fields.name') }}<span class="required">*</span></label>
                         <input class="input" id="reviewer_name" name="reviewer_name" value="{{ old('reviewer_name') }}" autocomplete="name" required @error('reviewer_name') aria-invalid="true" aria-describedby="reviewer_name-error" @enderror>
                         @error('reviewer_name') <p class="error" id="reviewer_name-error">{{ $message }}</p> @enderror
                     </div>
 
                     <div class="field">
-                        <label class="label" for="reviewer_email">{{ __('email-composer::review.fields.email', [], $locale) }}<span class="required">*</span></label>
+                        <label class="label" for="reviewer_email">{{ __('email-composer::review.fields.email') }}<span class="required">*</span></label>
                         <input class="input" id="reviewer_email" name="reviewer_email" type="email" value="{{ old('reviewer_email') }}" autocomplete="email" required @error('reviewer_email') aria-invalid="true" aria-describedby="reviewer_email-error" @enderror>
                         @error('reviewer_email') <p class="error" id="reviewer_email-error">{{ $message }}</p> @enderror
                     </div>
 
                     <div class="field">
-                        <label class="label" for="comment">{{ __('email-composer::review.fields.comment', [], $locale) }}<span class="required">*</span></label>
-                        <textarea class="input" id="comment" name="comment" rows="6" required placeholder="{{ __('email-composer::review.placeholders.comment', [], $locale) }}" @error('comment') aria-invalid="true" aria-describedby="comment-error" @enderror>{{ old('comment') }}</textarea>
+                        <label class="label" for="comment">{{ __('email-composer::review.fields.comment') }}<span class="required">*</span></label>
+                        <textarea class="input" id="comment" name="comment" rows="6" required placeholder="{{ __('email-composer::review.placeholders.comment') }}" @error('comment') aria-invalid="true" aria-describedby="comment-error" @enderror>{{ old('comment') }}</textarea>
                         @error('comment') <p class="error" id="comment-error">{{ $message }}</p> @enderror
                     </div>
 
-                    <button class="button" type="submit">{{ __('email-composer::review.actions.submit', [], $locale) }}</button>
+                    <button class="button" type="submit">{{ __('email-composer::review.actions.submit') }}</button>
                 </form>
             </section>
         </div>

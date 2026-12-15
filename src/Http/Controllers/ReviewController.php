@@ -12,6 +12,7 @@ use CSeidl\EmailComposer\Services\ConfigService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\App;
 
 /**
  * @internal
@@ -35,6 +36,8 @@ class ReviewController
         $localeLinks = collect($locales)->mapWithKeys(fn (string $code) => [
             $code => ReviewLink::for($draft, $code, $expires),
         ]);
+
+        App::setLocale($locale);
 
         return response()->view('email-composer::review.show', [
             'locale' => $locale,
