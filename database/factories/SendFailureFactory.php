@@ -5,15 +5,15 @@ namespace CSeidl\EmailComposer\Database\Factories;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\SendFailure;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<SendFailure>
  */
-#[UseModel(SendFailure::class)]
 class SendFailureFactory extends Factory
 {
+    protected $model = SendFailure::class;
+
     /**
      * Define the model's default state.
      *

@@ -353,18 +353,6 @@ app(UnsubscribeRecipient::class)($recipient);   // keeps the first unsubscribe t
 navigation.** No ability resolver is registered (see
 [Authorization](#authorization)).
 
-**`RecipientFactory::new()` builds the wrong model on Laravel 12.** The
-package's factories name their model with the `#[UseModel]` attribute, which
-exists only from Laravel 13. On Laravel 12, reach the factories through the
-model instead:
-
-```php
-Recipient::factory()->create();   // works on 12 and 13
-RecipientFactory::new()->create(); // Laravel 13 only
-```
-
-On Laravel 12, PHPStan also reports `UseModel` as an unknown class.
-
 **"The email has already been taken" for a recipient that is not listed.** A
 deleted recipient holds the address, so restore it from the Recipients
 table's trashed filter.

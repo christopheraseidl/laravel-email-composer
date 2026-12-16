@@ -22,7 +22,6 @@ use CSeidl\EmailComposer\Review\ReviewLink;
 use CSeidl\EmailComposer\Templates\FileTemplate;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Facades\File;
@@ -72,10 +71,14 @@ arch('models declare their factory')
     ->toHaveAttribute(UseFactory::class)
     ->ignoring(Delivery::class);
 
-arch('factories declare their model')
-    ->expect('CSeidl\EmailComposer\Database\Factories')
-    ->classes()
-    ->toHaveAttribute(UseModel::class);
+it('builds the right model from every factory', function (string $name) {
+    $factory = "CSeidl\\EmailComposer\\Database\\Factories\\{$name}Factory";
+
+    expect($factory::new()->modelName())->toBe("CSeidl\\EmailComposer\\Models\\{$name}");
+})->with(array_map(
+    fn (string $path) => basename($path, 'Factory.php'),
+    glob(__DIR__.'/../database/factories/*Factory.php'),
+));
 
 // SendFailure is a log shown only through its draft, and goes with its draft or recipient.
 // Delivery is a pivot row, created by attach() and sync(), that goes with its draft.

@@ -6,16 +6,16 @@ use CSeidl\EmailComposer\Database\Factories\Concerns\BuildsHostUsers;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\EmailTemplate;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<EmailDraft>
  */
-#[UseModel(EmailDraft::class)]
 class EmailDraftFactory extends Factory
 {
     use BuildsHostUsers;
+
+    protected $model = EmailDraft::class;
 
     /**
      * Define the model's default state.
