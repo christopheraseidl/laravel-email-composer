@@ -12,10 +12,6 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
-beforeEach(function () {
-    config()->set('email-composer.default_locale', 'en');
-});
-
 function summarizableDraft(array $attributes = []): EmailDraft
 {
     return EmailDraft::factory()->approved()->create([

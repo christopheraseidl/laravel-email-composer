@@ -131,9 +131,7 @@ it('leaves the draft under review when the disk cannot store a file', function (
 ]);
 
 it('refuses a draft another request has moved on', function (string $state, EmailDraftStatus $movedTo, string $action, string $message) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
+    $draft = draftInState($state);
     $stale = EmailDraft::find($draft->getKey());
     $draft->update(['status' => $movedTo]);
 
@@ -153,9 +151,7 @@ it('refuses a draft another request has moved on', function (string $state, Emai
 ]);
 
 it('rejects an invalid transition', function (string $state, string $action, string $message) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
+    $draft = draftInState($state);
 
     $call = $action === ApproveDraft::class
         ? fn () => app($action)($draft, UserFactory::new()->create())

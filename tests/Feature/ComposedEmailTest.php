@@ -1,44 +1,18 @@
 <?php
 
-use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
 use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
 use CSeidl\EmailComposer\Mail\ComposedEmail;
 use CSeidl\EmailComposer\Mail\MailableSender;
-use CSeidl\EmailComposer\Models\EmailDraft;
-use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Unsubscribe\UnsubscribeLink;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
-use Orchestra\Testbench\Factories\UserFactory;
 use Symfony\Component\Mime\Email;
 
 beforeEach(function () {
     Storage::fake(config('email-composer.storage.disk'));
-    config()->set('email-composer.locales', ['en', 'es']);
-    config()->set('email-composer.default_locale', 'en');
 });
-
-function composedDraft(bool $published = true): EmailDraft
-{
-    $template = EmailTemplate::factory()->create([
-        'body' => '<div>[[ greeting ]]</div>',
-        'placeholders' => ['greeting'],
-    ]);
-
-    $draft = EmailDraft::factory()->underReview()->create([
-        'email_template_id' => $template->id,
-        'subject' => ['en' => 'Spring update', 'es' => 'Novedades de primavera'],
-        'placeholders' => ['en' => ['greeting' => 'Hello there'], 'es' => ['greeting' => 'Hola a todos']],
-    ]);
-
-    if ($published) {
-        app(ApproveDraft::class)($draft, UserFactory::new()->create());
-    }
-
-    return $draft;
-}
 
 function composedDisk(): Filesystem
 {
@@ -51,7 +25,7 @@ function composedText(ComposedEmail $mail): string
 }
 
 it('takes the subject from the draft in the given locale', function (string $locale, string $subject) {
-    $mail = new ComposedEmail(composedDraft(), Recipient::factory()->create(), $locale);
+    $mail = new ComposedEmail(publishedDraft(), Recipient::factory()->create(), $locale);
 
     $mail->assertHasSubject($subject);
 })->with([
@@ -60,7 +34,7 @@ it('takes the subject from the draft in the given locale', function (string $loc
 ]);
 
 it('reads the body from the published file for the locale', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     composedDisk()->put($draft->public_files['es'], '<html><body><p>Stored copy</p></body></html>');
 
     $mail = new ComposedEmail($draft, Recipient::factory()->create(), 'es');
@@ -70,7 +44,7 @@ it('reads the body from the published file for the locale', function () {
 });
 
 it('falls back to the default locale file when the locale has none', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
 
     $mail = new ComposedEmail($draft, Recipient::factory()->create(), 'fr');
 
@@ -79,7 +53,7 @@ it('falls back to the default locale file when the locale has none', function ()
 });
 
 it('renders on the fly when the draft was never published', function () {
-    $draft = composedDraft(false);
+    $draft = reviewableDraft();
 
     $mail = new ComposedEmail($draft, Recipient::factory()->create(), 'es');
 
@@ -88,7 +62,7 @@ it('renders on the fly when the draft was never published', function () {
 });
 
 it('renders on the fly when the published file is missing', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     composedDisk()->delete($draft->public_files['en']);
 
     $mail = new ComposedEmail($draft, Recipient::factory()->create(), 'en');
@@ -97,7 +71,7 @@ it('renders on the fly when the published file is missing', function () {
 });
 
 it('adds a footer with both of the recipient\'s links', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
 
     $html = (new ComposedEmail($draft, $recipient, 'en'))->render();
@@ -110,7 +84,7 @@ it('adds a footer with both of the recipient\'s links', function () {
 });
 
 it('puts the footer before </body> when the body has one', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
     composedDisk()->put($draft->public_files['en'], '<html><body><p>Stored copy</p></BODY></html>');
 
@@ -123,7 +97,7 @@ it('puts the footer before </body> when the body has one', function () {
 });
 
 it('puts the footer in the layout footer cell', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
 
     $html = (new ComposedEmail($draft, $recipient, 'en'))->render();
@@ -135,7 +109,7 @@ it('puts the footer in the layout footer cell', function () {
 });
 
 it('prefers the footer marker over </body>', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     composedDisk()->put(
         $draft->public_files['en'],
         '<html><body><td>'.ComposedEmail::FOOTER_MARKER.'</td><p>After</p></body></html>',
@@ -150,7 +124,7 @@ it('prefers the footer marker over </body>', function () {
 });
 
 it('translates the footer into the email locale', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::factory()->create(), 'es');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::factory()->create(), 'es');
 
     $mail->assertSeeInHtml('Ver este correo en el navegador')
         ->assertSeeInHtml('Darse de baja')
@@ -158,7 +132,7 @@ it('translates the footer into the email locale', function () {
 });
 
 it('appends the footer when the body has no </body>', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     composedDisk()->put($draft->public_files['en'], '<p>Fragment</p>');
 
     $html = (new ComposedEmail($draft, Recipient::factory()->create(), 'en'))->render();
@@ -169,7 +143,7 @@ it('appends the footer when the body has no </body>', function () {
 });
 
 it('adds one-click list-unsubscribe headers pointing at the footer link', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::factory()->create(), 'en');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::factory()->create(), 'en');
 
     $headers = $mail->headers()->text;
 
@@ -189,7 +163,7 @@ it('binds the sender interface to the mailable sender', function () {
 
 it('sends the composed email to the recipient', function () {
     Mail::fake();
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
 
     app(EmailSenderInterface::class)->send($draft, $recipient, 'es');
@@ -212,13 +186,13 @@ it('marks only a recipient built for a test send as a test', function () {
 });
 
 it('prefixes the subject of a test email', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::forTestSend('tester@example.com', 'es'), 'es');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::forTestSend('tester@example.com', 'es'), 'es');
 
     $mail->assertHasSubject('[Test] Novedades de primavera');
 });
 
 it('gives a test email a placeholder unsubscribe link and no list-unsubscribe headers', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::forTestSend('tester@example.com', 'en'), 'en');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::forTestSend('tester@example.com', 'en'), 'en');
 
     expect($mail->headers()->text)->toBe([])
         ->and($mail->render())
@@ -228,7 +202,7 @@ it('gives a test email a placeholder unsubscribe link and no list-unsubscribe he
 });
 
 it('adds a plain-text part built from the body without the footer', function () {
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
     composedDisk()->put(
         $draft->public_files['en'],
@@ -251,7 +225,7 @@ it('adds a plain-text part built from the body without the footer', function () 
 
 it('sends both a text/plain and a text/html part', function () {
     config()->set('mail.default', 'array');
-    $draft = composedDraft();
+    $draft = publishedDraft();
     $recipient = Recipient::factory()->create();
 
     /** @var Email $email */
@@ -273,14 +247,14 @@ it('sends both a text/plain and a text/html part', function () {
 });
 
 it('translates the plain-text links into the email locale', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::factory()->create(), 'es');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::factory()->create(), 'es');
 
     $mail->assertSeeInOrderInText(['Hola a todos', 'Ver este correo en el navegador: ', 'Darse de baja: '])
         ->assertDontSeeInText('Unsubscribe');
 });
 
 it('gives a test email a placeholder unsubscribe link in the plain-text part', function () {
-    $mail = new ComposedEmail(composedDraft(), Recipient::forTestSend('tester@example.com', 'en'), 'en');
+    $mail = new ComposedEmail(publishedDraft(), Recipient::forTestSend('tester@example.com', 'en'), 'en');
 
     expect(trim(composedText($mail)))->toEndWith("\nUnsubscribe: #");
 });

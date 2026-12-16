@@ -8,10 +8,6 @@ use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 
-beforeEach(function () {
-    config()->set('email-composer.default_locale', 'en');
-});
-
 it('builds a link without expiry when no ttl is configured', function () {
     config()->set('email-composer.unsubscribe.link_ttl_days', null);
     $link = UnsubscribeLink::for(Recipient::factory()->create());

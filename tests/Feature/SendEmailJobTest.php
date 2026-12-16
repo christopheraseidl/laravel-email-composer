@@ -18,8 +18,6 @@ use Orchestra\Testbench\Factories\UserFactory;
 
 beforeEach(function () {
     Storage::fake(config('email-composer.storage.disk'));
-    config()->set('email-composer.locales', ['en', 'es']);
-    config()->set('email-composer.default_locale', 'en');
 });
 
 function sendableDraft(): EmailDraft

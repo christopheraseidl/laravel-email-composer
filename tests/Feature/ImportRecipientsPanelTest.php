@@ -22,8 +22,6 @@ use function Pest\Livewire\livewire;
 
 beforeEach(fn () => Storage::fake('local'));
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 function csvUpload(string $contents): File
 {
     return UploadedFile::fake()->createWithContent('recipients.csv', $contents);

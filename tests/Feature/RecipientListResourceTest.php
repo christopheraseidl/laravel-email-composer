@@ -11,8 +11,6 @@ use Filament\Actions\Testing\TestAction;
 
 use function Pest\Livewire\livewire;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 function membersOf(RecipientList $list): mixed
 {
     return livewire(RecipientsRelationManager::class, [

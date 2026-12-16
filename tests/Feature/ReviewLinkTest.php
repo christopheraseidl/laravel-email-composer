@@ -2,25 +2,7 @@
 
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\DraftFeedback;
-use CSeidl\EmailComposer\Models\EmailDraft;
-use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Review\ReviewLink;
-
-/** @param  array<string, mixed>  $attributes */
-function reviewableDraft(array $attributes = []): EmailDraft
-{
-    $template = EmailTemplate::factory()->create([
-        'body' => '<div>[[ greeting ]]</div>',
-        'placeholders' => ['greeting'],
-    ]);
-
-    return EmailDraft::factory()->underReview()->create([
-        'email_template_id' => $template->id,
-        'subject' => ['en' => 'Spring update', 'es' => 'Novedades de primavera'],
-        'placeholders' => ['en' => ['greeting' => 'Hello there'], 'es' => ['greeting' => 'Hola a todos']],
-        ...$attributes,
-    ]);
-}
 
 function feedbackInput(): array
 {
