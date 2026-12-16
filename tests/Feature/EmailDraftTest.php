@@ -1,5 +1,7 @@
 <?php
 
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Models\EmailDraft;
@@ -61,7 +63,7 @@ it('reads the published HTML for the locale', function () {
 
     $draft = draftWithTemplate(['public_files' => ['en' => 'drafts/1/en.txt', 'es' => 'drafts/1/es.txt']]);
 
-    expect($draft->publishedHtml('es'))->toBe('<p>Hola</p>');
+    expect(app(ReadPublishedDraft::class)($draft, 'es'))->toBe('<p>Hola</p>');
 });
 
 it('reads the default locale published HTML for a locale without a file', function () {
@@ -70,13 +72,13 @@ it('reads the default locale published HTML for a locale without a file', functi
 
     $draft = draftWithTemplate(['public_files' => ['es' => 'drafts/1/es.txt']]);
 
-    expect($draft->publishedHtml('en'))->toBe('<p>Hola</p>');
+    expect(app(ReadPublishedDraft::class)($draft, 'en'))->toBe('<p>Hola</p>');
 });
 
 it('returns null published HTML when the draft is unpublished or the file is missing', function (?array $publicFiles) {
     $draft = draftWithTemplate(['public_files' => $publicFiles]);
 
-    expect($draft->publishedHtml('en'))->toBeNull();
+    expect(app(ReadPublishedDraft::class)($draft, 'en'))->toBeNull();
 })->with([
     'unpublished' => [null],
     'missing file' => [['en' => 'drafts/1/en.txt']],
@@ -147,7 +149,7 @@ it('renders interpolated, inlined, and sanitized html', function () {
         ],
     ]]);
 
-    expect($draft->renderFor('en'))
+    expect(app(RenderDraft::class)($draft, 'en'))
         ->not->toContain('[[')
         ->toContain('Greetings')
         ->toContain('Hello world!')
@@ -164,7 +166,7 @@ it('renders a file template resolved by template key', function () {
         'placeholders' => ['en' => ['body' => 'From a file template.']],
     ]);
 
-    expect($draft->renderFor('en'))->toContain('From a file template.');
+    expect(app(RenderDraft::class)($draft, 'en'))->toContain('From a file template.');
 });
 
 it('throws when no template can be resolved', function () {
@@ -173,7 +175,7 @@ it('throws when no template can be resolved', function () {
         'template_key' => null,
     ]);
 
-    expect(fn () => $draft->renderFor('en'))
+    expect(fn () => app(RenderDraft::class)($draft, 'en'))
         ->toThrow(MissingTemplate::class, "Draft #{$draft->id} has no resolvable template.");
 });
 
