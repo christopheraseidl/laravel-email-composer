@@ -29,8 +29,6 @@ class Delivery extends Model
 {
     protected $table = 'email_composer_draft_recipient';
 
-    public $incrementing = true;
-
     protected function casts(): array
     {
         return [

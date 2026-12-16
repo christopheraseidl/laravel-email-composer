@@ -104,7 +104,7 @@ class ManageEmailTheme extends Page
     {
         abort_unless($this->canUpdate(), 403);
 
-        $state = [...$this->form->getState()];
+        $state = $this->form->getState();
         $state['logo_url'] ??= null;
         $state['logo_path'] ??= null;
 

@@ -11,7 +11,6 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 
 /**
  * @internal
@@ -57,11 +56,7 @@ class RecipientsTable
                     ->placeholder(__('email-composer::recipients.filters.subscription.all'))
                     ->trueLabel(__('email-composer::recipients.filters.subscription.unsubscribed'))
                     ->falseLabel(__('email-composer::recipients.filters.subscription.subscribed'))
-                    ->queries(
-                        true: fn (Builder $query) => $query->whereNotNull('unsubscribed_at'),
-                        false: fn (Builder $query) => $query->whereNull('unsubscribed_at'),
-                        blank: fn (Builder $query) => $query,
-                    ),
+                    ->nullable(),
                 SelectFilter::make('lists')
                     ->label(__('email-composer::recipients.filters.lists'))
                     ->relationship('lists', 'name')

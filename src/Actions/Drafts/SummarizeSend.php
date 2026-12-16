@@ -25,7 +25,6 @@ class SummarizeSend
         $recipient = new Recipient;
         $locale = $recipient->qualifyColumn('locale');
 
-        $total = (clone $query)->count();
         $skipped = (clone $query)->unsubscribed()->count();
 
         $sentTo = $draft->deliveries()->inStatus(EmailDeliveryStatus::Sent)->select('recipient_id');
@@ -49,6 +48,6 @@ class SummarizeSend
             $missingPlaceholders[$deliveryLocale] = $draft->missingPlaceholders($deliveryLocale);
         }
 
-        return new SendSummary($total, $skipped, $perLocale, $missingPlaceholders, $resent);
+        return new SendSummary($skipped + array_sum($perLocale), $skipped, $perLocale, $missingPlaceholders, $resent);
     }
 }
