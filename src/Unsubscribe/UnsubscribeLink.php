@@ -20,6 +20,6 @@ class UnsubscribeLink
             return URL::signedRoute('email-composer.unsubscribe.show', $parameters);
         }
 
-        return URL::temporarySignedRoute('email-composer.unsubscribe.show', now()->addDays((int) $ttl), $parameters);
+        return URL::temporarySignedRoute('email-composer.unsubscribe.show', now()->addDays($ttl), $parameters);
     }
 }

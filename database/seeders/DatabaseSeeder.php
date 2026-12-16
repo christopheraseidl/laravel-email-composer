@@ -15,7 +15,6 @@ class DatabaseSeeder extends Seeder
             RecipientSeeder::class,
             RecipientListSeeder::class,
             EmailTemplateSeeder::class,
-            EmailThemeSeeder::class,
             EmailDraftSeeder::class,
             DraftFeedbackSeeder::class,
         ]);

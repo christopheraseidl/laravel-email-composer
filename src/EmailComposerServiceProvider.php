@@ -83,8 +83,6 @@ class EmailComposerServiceProvider extends PackageServiceProvider
             ? FilamentImportNotifier::class
             : NullImportNotifier::class);
         $this->app->scoped(TemplateRegistry::class, fn () => new TemplateRegistry);
-
-        parent::packageRegistered();
     }
 
     #[Override]

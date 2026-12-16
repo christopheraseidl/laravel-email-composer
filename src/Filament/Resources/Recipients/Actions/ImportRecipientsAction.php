@@ -11,7 +11,6 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Auth\AuthenticationException;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -48,7 +47,7 @@ class ImportRecipientsAction
             ])
             ->action(function (array $data) {
                 ImportRecipientsJob::dispatch(
-                    auth()->user() ?? throw new AuthenticationException,
+                    auth()->authenticate(),
                     $data['file'],
                     filled($data['list'] ?? null) ? (int) $data['list'] : null,
                 );

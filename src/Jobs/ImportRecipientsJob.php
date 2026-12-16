@@ -83,12 +83,10 @@ class ImportRecipientsJob implements ShouldQueue
     {
         EmailComposer::config()->storage()->delete($this->path);
 
-        $user = static::user($this->userId);
-
-        if ($user !== null) {
-            static::inLocale($this->locale, fn () => app(ImportNotifierInterface::class)
-                ->failed($user, __('email-composer::import.notifications.stopped')));
-        }
+        static::notifyUser($this->userId, fn (Authenticatable $user) => static::inLocale(
+            $this->locale,
+            fn () => app(ImportNotifierInterface::class)->failed($user, __('email-composer::import.notifications.stopped')),
+        ));
     }
 
     /**
@@ -103,11 +101,10 @@ class ImportRecipientsJob implements ShouldQueue
             range(0, $parts - 1),
         ));
 
-        $user = static::user($userId);
-
-        if ($user !== null) {
-            static::inLocale($locale, fn () => app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts));
-        }
+        static::notifyUser($userId, fn (Authenticatable $user) => static::inLocale(
+            $locale,
+            fn () => app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts),
+        ));
     }
 
     /** @internal */
@@ -136,11 +133,7 @@ class ImportRecipientsJob implements ShouldQueue
             $this->copyToLocal($disk, $local);
             $parts = $split($local, $config->importRowsPerPart());
         } catch (InvalidImport $e) {
-            $user = static::user($this->userId);
-
-            if ($user !== null) {
-                $notifier->failed($user, $e->getMessage());
-            }
+            static::notifyUser($this->userId, fn (Authenticatable $user) => $notifier->failed($user, $e->getMessage()));
 
             return;
         } finally {
@@ -149,11 +142,7 @@ class ImportRecipientsJob implements ShouldQueue
         }
 
         if ($parts === []) {
-            $user = static::user($this->userId);
-
-            if ($user !== null) {
-                $notifier->finished($user, new ImportResult, 0, 0);
-            }
+            static::notifyUser($this->userId, fn (Authenticatable $user) => $notifier->finished($user, new ImportResult, 0, 0));
 
             return;
         }
@@ -190,12 +179,19 @@ class ImportRecipientsJob implements ShouldQueue
         }
     }
 
-    /** The importing user, unless they were deleted since. */
-    protected static function user(mixed $userId): ?Authenticatable
+    /**
+     * Call the callback with the importing user, unless they were deleted
+     * since. Static, since the batch callback holds no job.
+     *
+     * @param  Closure(Authenticatable): mixed  $callback
+     */
+    protected static function notifyUser(mixed $userId, Closure $callback): void
     {
         $user = EmailComposer::config()->userModel()::query()->whereKey($userId)->first();
 
-        return $user instanceof Authenticatable ? $user : null;
+        if ($user instanceof Authenticatable) {
+            $callback($user);
+        }
     }
 
     /**
