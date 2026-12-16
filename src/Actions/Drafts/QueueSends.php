@@ -110,8 +110,8 @@ class QueueSends
     protected function claim(EmailDraft $draft, Collection $ids, Carbon $lostBefore, Carbon $queuedAt): Collection
     {
         return $draft->getConnection()->transaction(function () use ($draft, $ids, $lostBefore, $queuedAt) {
-            // The status and queued_at checks are in filter(), not where(): with a where() on
-            // delivery_status, MySQL could search by that column's index and lock every row it scans.
+            // The status and queued_at checks are in filter(), not where(), so MySQL searches by
+            // id alone and locks only these rows.
             $rows = Delivery::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get()
                 ->filter(fn (Delivery $row) => $row->delivery_status === EmailDeliveryStatus::Pending
                     && ($row->queued_at === null || $row->queued_at->lt($lostBefore)));
