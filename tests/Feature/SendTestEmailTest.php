@@ -14,8 +14,6 @@ use function Pest\Livewire\livewire;
 
 beforeEach(fn () => Mail::fake());
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('sends a test email to each address without storing recipients', function () {
     $draft = EmailDraft::factory()->create(['subject' => ['en' => 'Hello there', 'es' => 'Hola amigos']]);
 

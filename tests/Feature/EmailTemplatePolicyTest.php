@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\EmailTemplate;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('grants view and update but not delete with a partial resolver', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, $ability) => in_array($ability, [
         'view-templates', 'view-template', 'update-template',

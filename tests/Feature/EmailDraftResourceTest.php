@@ -21,8 +21,6 @@ use Orchestra\Testbench\Factories\UserFactory;
 
 use function Pest\Livewire\livewire;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('lists drafts', function () {
     EmailDraft::factory()->count(5)->create();
 

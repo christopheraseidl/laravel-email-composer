@@ -39,9 +39,7 @@ it('fails a cancelled retry\'s recipients again and keeps the draft sent', funct
 });
 
 it('refuses a draft that is not sending', function (string $state) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
+    $draft = draftInState($state);
     $draft->recipients()->attach(Recipient::factory()->create());
 
     expect(fn () => app(CancelSend::class)($draft))->toThrow(InvalidDraftStatus::class, 'Cannot cancel');

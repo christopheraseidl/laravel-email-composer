@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\DraftFeedback;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('gates each action on its ability', function (string $action, string $ability, bool $withModel) {
     $user = UserFactory::new()->create();
     $target = $withModel ? DraftFeedback::factory()->create() : DraftFeedback::class;

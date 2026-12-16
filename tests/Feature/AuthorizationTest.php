@@ -11,8 +11,6 @@ use Orchestra\Testbench\Factories\UserFactory;
 
 use function Filament\get_authorization_response;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('denies when no user is provided', function () {
     expect(EmailComposer::userCan(null, 'view-recipients'))->toBeFalse();
 });

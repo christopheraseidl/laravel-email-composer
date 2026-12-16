@@ -66,9 +66,7 @@ it('ends cancelled again when the resumed send is cancelled', function () {
 });
 
 it('refuses a draft that is not cancelled', function (string $state) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
+    $draft = draftInState($state);
     $recipient = resumedDelivery($draft, 'cancelled');
 
     expect(fn () => app(ResumeSend::class)($draft))

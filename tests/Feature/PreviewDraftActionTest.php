@@ -6,8 +6,6 @@ use CSeidl\EmailComposer\Models\EmailDraft;
 
 use function Pest\Livewire\livewire;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('shows the preview action only on drafts the user can view', function () {
     $hidden = EmailDraft::factory()->create();
     $shown = EmailDraft::factory()->create();

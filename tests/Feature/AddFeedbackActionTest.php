@@ -8,8 +8,6 @@ use Illuminate\Support\Str;
 
 use function Pest\Livewire\livewire;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('shows the add feedback action only under review', function () {
     $draft = EmailDraft::factory()->create();
     $underReview = EmailDraft::factory()->underReview()->create();

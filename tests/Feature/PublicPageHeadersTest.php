@@ -1,8 +1,6 @@
 <?php
 
 use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
-use CSeidl\EmailComposer\Models\EmailDraft;
-use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Review\ReviewLink;
 use CSeidl\EmailComposer\Unsubscribe\UnsubscribeLink;
@@ -11,19 +9,8 @@ use Orchestra\Testbench\Factories\UserFactory;
 
 beforeEach(function () {
     Storage::fake(config('email-composer.storage.disk'));
-    config()->set('email-composer.locales', ['en', 'es']);
-    config()->set('email-composer.default_locale', 'en');
 
-    $template = EmailTemplate::factory()->create([
-        'body' => '<div>[[ greeting ]]</div>',
-        'placeholders' => ['greeting'],
-    ]);
-
-    $this->draft = EmailDraft::factory()->underReview()->create([
-        'email_template_id' => $template->id,
-        'subject' => ['en' => 'Spring update', 'es' => 'Novedades de primavera'],
-        'placeholders' => ['en' => ['greeting' => 'Hello there'], 'es' => ['greeting' => 'Hola a todos']],
-    ]);
+    $this->draft = reviewableDraft();
 });
 
 it('adds both headers to the review page', function () {

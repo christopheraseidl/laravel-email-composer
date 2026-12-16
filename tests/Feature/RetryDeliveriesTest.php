@@ -166,9 +166,7 @@ it('retries the failed recipients of a cancelled draft and leaves it cancelled',
 });
 
 it('refuses a draft that has not been sent', function (string $state) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
+    $draft = draftInState($state);
     $recipient = deliveryIn($draft, 'failed');
 
     expect(fn () => app(RetryDeliveries::class)($draft, [$recipient->id]))

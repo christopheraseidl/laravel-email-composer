@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\Recipient;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('grants actions based on the registered resolver', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, $ability, $model) => in_array($ability, [
         'view-recipients',

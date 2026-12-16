@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 /**
  * Grant the given abilities to everyone.
  *
@@ -32,14 +30,6 @@ function grantAbilitiesToAuthor(array $abilities): void
         fn ($user, $ability, $model) => in_array($ability, $abilities, true)
             && (! $model instanceof EmailDraft || $model->author_id === $user->getKey())
     );
-}
-
-/** Build a draft in the given factory state. */
-function draftInState(string $state, array $attributes = []): EmailDraft
-{
-    return $state === 'draft'
-        ? EmailDraft::factory()->create($attributes)
-        : EmailDraft::factory()->{$state}()->create($attributes);
 }
 
 it('lets the author update a draft and denies everyone else', function () {

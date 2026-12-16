@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('maps each policy method to its ability', function (string $method, string $ability, bool $withModel) {
     EmailComposer::resolveAbilityUsing(fn ($user, $granted) => $granted === $ability);
 

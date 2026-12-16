@@ -1,9 +1,11 @@
 <?php
 
+use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Tests\TestCase;
 use Illuminate\Support\Facades\View;
+use Orchestra\Testbench\Factories\UserFactory;
 
 uses(TestCase::class)->in(__DIR__);
 
@@ -53,6 +55,39 @@ function draftWithTemplate(array $attributes = [], array $placeholders = ['greet
         'email_template_id' => $template->id,
         ...$attributes,
     ]);
+}
+
+/** @param  array<string, mixed>  $attributes */
+function reviewableDraft(array $attributes = []): EmailDraft
+{
+    $template = EmailTemplate::factory()->create([
+        'body' => '<div>[[ greeting ]]</div>',
+        'placeholders' => ['greeting'],
+    ]);
+
+    return EmailDraft::factory()->underReview()->create([
+        'email_template_id' => $template->id,
+        'subject' => ['en' => 'Spring update', 'es' => 'Novedades de primavera'],
+        'placeholders' => ['en' => ['greeting' => 'Hello there'], 'es' => ['greeting' => 'Hola a todos']],
+        ...$attributes,
+    ]);
+}
+
+/** A reviewableDraft() approved, so its files are published. */
+function publishedDraft(): EmailDraft
+{
+    $draft = reviewableDraft();
+    app(ApproveDraft::class)($draft, UserFactory::new()->create());
+
+    return $draft;
+}
+
+/** Build a draft in the given factory state. */
+function draftInState(string $state, array $attributes = []): EmailDraft
+{
+    return $state === 'draft'
+        ? EmailDraft::factory()->create($attributes)
+        : EmailDraft::factory()->{$state}()->create($attributes);
 }
 
 /** Swap in a layout with one translated line, in English and Spanish. */
