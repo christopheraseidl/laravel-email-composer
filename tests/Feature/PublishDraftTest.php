@@ -1,6 +1,7 @@
 <?php
 
 use CSeidl\EmailComposer\Actions\Drafts\PublishDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Actions\Drafts\UnpublishDraft;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\EmailTemplate;
@@ -79,12 +80,12 @@ it('stores the rendered body for each locale', function () {
     $disk = Storage::disk(config('email-composer.storage.disk'));
 
     expect($disk->get($paths['en']))
-        ->toBe($draft->renderFor('en'))
+        ->toBe(app(RenderDraft::class)($draft, 'en'))
         ->toContain('English body.')
         ->not->toContain('Cuerpo español.');
 
     expect($disk->get($paths['es']))
-        ->toBe($draft->renderFor('es'))
+        ->toBe(app(RenderDraft::class)($draft, 'es'))
         ->toContain('Cuerpo español.')
         ->not->toContain('English body.');
 });

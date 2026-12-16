@@ -143,7 +143,6 @@ it('renders a FileTemplate, not just a database template', function () {
         body: '<p>Hello, [[ name ]]!</p>',
         placeholders: ['name'],
         css: null,
-        sourcePath: '/tmp/template.html',
     );
 
     expect(renderTemplate($template, ['name' => 'John']))->toContain('Hello, John!');

@@ -14,7 +14,6 @@ class FileTemplate
         public readonly string $body,
         public readonly array $placeholders,
         public readonly ?string $css,
-        public readonly string $sourcePath,
     ) {}
 
     /** @return array<int, string> */

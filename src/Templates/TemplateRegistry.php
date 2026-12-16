@@ -96,7 +96,6 @@ class TemplateRegistry
             body: $body,
             placeholders: array_map('strval', (array) ($matter['placeholders'] ?? [])),
             css: $css,
-            sourcePath: $path,
         );
     }
 
