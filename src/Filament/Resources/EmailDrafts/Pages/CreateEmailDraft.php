@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages;
 
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\EmailDraftResource;
+use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\Concerns\KeepsPlaceholderKeys;
 use Filament\Resources\Pages\CreateRecord;
 use LaraZeus\SpatieTranslatable\Actions\LocaleSwitcher;
 use LaraZeus\SpatieTranslatable\Resources\Pages\CreateRecord\Concerns\Translatable;
@@ -13,9 +14,18 @@ use Override;
  */
 class CreateEmailDraft extends CreateRecord
 {
-    use Translatable;
+    use KeepsPlaceholderKeys;
+    use Translatable {
+        updatedActiveLocale as protected switchTranslatableLocale;
+    }
 
     protected static string $resource = EmailDraftResource::class;
+
+    public function updatedActiveLocale(): void
+    {
+        $this->switchTranslatableLocale();
+        $this->keepPlaceholderKeys();
+    }
 
     protected function getHeaderActions(): array
     {
