@@ -13,6 +13,7 @@ use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions\SendDraftAction;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions\SendTestAction;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Actions\SubmitDraftAction;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\EmailDraftResource;
+use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Pages\Concerns\KeepsPlaceholderKeys;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
@@ -27,7 +28,10 @@ use Override;
  */
 class EditEmailDraft extends EditRecord
 {
-    use Translatable;
+    use KeepsPlaceholderKeys;
+    use Translatable {
+        updatedActiveLocale as protected switchTranslatableLocale;
+    }
 
     protected static string $resource = EmailDraftResource::class;
 
@@ -37,6 +41,12 @@ class EditEmailDraft extends EditRecord
         abort_unless(static::getResource()::canEdit($this->getRecord()), 403);
 
         parent::save($shouldRedirect, $shouldSendSavedNotification);
+    }
+
+    public function updatedActiveLocale(): void
+    {
+        $this->switchTranslatableLocale();
+        $this->keepPlaceholderKeys();
     }
 
     // Drafts that have left draft status open read-only, so reviewers can

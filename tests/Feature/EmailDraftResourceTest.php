@@ -287,6 +287,30 @@ it('creates a draft with a locale filled only in part', function () {
         ->and($draft->getTranslations('placeholders')['es']['body'])->toBeNull();
 });
 
+it('keeps a key for each placeholder after switching the create page to a locale with no values', function () {
+    $template = EmailTemplate::factory()->create(['placeholders' => ['greeting', 'body']]);
+
+    livewire(CreateEmailDraft::class)
+        ->fillForm([
+            'template' => "db:{$template->getKey()}",
+            'subject' => 'Hello',
+            'placeholders' => ['greeting' => 'Hi', 'body' => 'Welcome.'],
+        ])
+        ->set('activeLocale', 'es')
+        ->assertSet('data.placeholders', ['greeting' => null, 'body' => null]);
+});
+
+it('keeps a key for each placeholder after switching the edit page to a locale with no values', function () {
+    $draft = draftWithTemplate([
+        'subject' => ['en' => 'Hello'],
+        'placeholders' => ['en' => ['greeting' => 'Hi', 'body' => 'Welcome.']],
+    ]);
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getKey()])
+        ->set('activeLocale', 'es')
+        ->assertSet('data.placeholders', ['greeting' => null, 'body' => null]);
+});
+
 it('creates a draft in the active locale only', function () {
     app()->setLocale('es');
 
