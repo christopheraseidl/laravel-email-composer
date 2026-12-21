@@ -6,13 +6,19 @@ use CSeidl\EmailComposer\EmailComposer;
 
 /**
  * Keeps a key in the form's `placeholders` for each of the template's
- * placeholders. The browser cannot set `placeholders.<name>` while
- * `placeholders` is `null` or `""`, as a locale with no values leaves it.
+ * placeholders, also after a template is picked. The browser cannot set
+ * `placeholders.<name>` without the key, or while `placeholders` is `null`
+ * or `""`, as a locale with no values leaves it.
  *
  * @internal
  */
 trait KeepsPlaceholderKeys
 {
+    public function updatedDataTemplate(): void
+    {
+        $this->keepPlaceholderKeys();
+    }
+
     protected function keepPlaceholderKeys(): void
     {
         $templateId = $this->data['email_template_id'] ?? null;

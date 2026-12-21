@@ -311,6 +311,26 @@ it('keeps a key for each placeholder after switching the edit page to a locale w
         ->assertSet('data.placeholders', ['greeting' => null, 'body' => null]);
 });
 
+it('keeps a key for each placeholder after picking a template on the create page', function () {
+    $template = EmailTemplate::factory()->create(['placeholders' => ['title', 'action_url']]);
+
+    livewire(CreateEmailDraft::class)
+        ->set('data.template', "db:{$template->getKey()}")
+        ->assertSet('data.placeholders', ['title' => null, 'action_url' => null]);
+});
+
+it('keeps the saved values beside a key for each new placeholder after picking a template on the edit page', function () {
+    $draft = draftWithTemplate([
+        'subject' => ['en' => 'Hello'],
+        'placeholders' => ['en' => ['greeting' => 'Hi', 'body' => 'Welcome.']],
+    ]);
+    $template = EmailTemplate::factory()->create(['placeholders' => ['greeting', 'action_url']]);
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getKey()])
+        ->set('data.template', "db:{$template->getKey()}")
+        ->assertSet('data.placeholders', ['greeting' => 'Hi', 'action_url' => null, 'body' => 'Welcome.']);
+});
+
 it('creates a draft in the active locale only', function () {
     app()->setLocale('es');
 
