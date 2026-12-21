@@ -29,6 +29,9 @@ class EmailDraftsTable
             ->columns([
                 TextColumn::make('subject')
                     ->label(__('email-composer::drafts.columns.subject'))
+                    ->searchable(EmailDraftResource::getSubjectSearchColumns())
+                    // JSON values extract with a binary collation on MySQL.
+                    ->forceSearchCaseInsensitive()
                     ->wrap()
                     ->description(fn (EmailDraft $record): Htmlable => new HtmlString(Blade::render(
                         '<x-filament::badge :color="$color">{{ $label }}</x-filament::badge>',

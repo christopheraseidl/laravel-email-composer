@@ -19,6 +19,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use LaraZeus\SpatieTranslatable\Resources\Concerns\Translatable;
 
 /**
@@ -38,6 +39,9 @@ class EmailDraftResource extends Resource
     protected static ?int $navigationSort = 1;
 
     protected static ?string $recordTitleAttribute = 'localized_subject';
+
+    // JSON values extract with a binary collation on MySQL, so the search lowercases both sides.
+    protected static ?bool $isGlobalSearchForcedCaseInsensitive = true;
 
     public static function form(Schema $schema): Schema
     {
@@ -74,6 +78,33 @@ class EmailDraftResource extends Resource
     public static function getPluralModelLabel(): string
     {
         return __('email-composer::drafts.plural_label');
+    }
+
+    /**
+     * The subject's JSON paths, one for each configured locale. The subject is
+     * searched by path, since `localized_subject` is an accessor and not a column.
+     *
+     * @return list<string>
+     */
+    public static function getSubjectSearchColumns(): array
+    {
+        return array_map(
+            fn (string $locale): string => "subject->{$locale}",
+            array_values(array_unique([...static::getTranslatableLocales(), EmailComposer::config()->defaultLocale()])),
+        );
+    }
+
+    /** @return list<string> */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return static::getSubjectSearchColumns();
+    }
+
+    // Opens the edit page, as the table's rows do. Filament would point a draft the user
+    // can view but not edit at a view table action the resource does not have.
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return static::canView($record) ? static::getUrl('edit', ['record' => $record]) : null;
     }
 
     /** @return array<int, string> */

@@ -38,6 +38,17 @@ it('filters drafts by status', function () {
         ->assertCountTableRecords(1);
 });
 
+it('searches drafts by subject in every locale, ignoring case', function () {
+    $english = EmailDraft::factory()->create(['subject' => ['en' => 'Zephyr news', 'es' => 'Noticias']]);
+    $spanish = EmailDraft::factory()->create(['subject' => ['en' => 'News', 'es' => 'Noticias de Zephyr']]);
+    $other = EmailDraft::factory()->create(['subject' => ['en' => 'Autumn news', 'es' => 'Noticias de otoño']]);
+
+    livewire(ListEmailDrafts::class)
+        ->searchTable('ZEPHYR')
+        ->assertCanSeeTableRecords([$english, $spanish])
+        ->assertCanNotSeeTableRecords([$other]);
+});
+
 it('shows the submit action only where the policy allows it', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, $ability) => in_array($ability, ['view-any-draft', 'submit-draft'], true));
 
