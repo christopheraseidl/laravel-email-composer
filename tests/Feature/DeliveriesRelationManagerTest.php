@@ -184,6 +184,31 @@ it('lets only failed rows be selected', function () {
     expect(deliveriesFor($draft)->instance()->getAllSelectableTableRecordsCount())->toBe(2);
 });
 
+it('lets a failed row on the page be selected, but not a sent one', function () {
+    $draft = EmailDraft::factory()->sent()->create();
+    $failed = deliveryWithFailures($draft, 'failed', 0);
+    $sent = deliveryWithFailures($draft, 'sent', 0);
+    $component = deliveriesFor($draft)->instance();
+    $rows = $component->getTableRecords()->keyBy('id');
+
+    expect($component->getTable()->isRecordSelectable($rows[$failed->id]))->toBeTrue()
+        ->and($component->getTable()->isRecordSelectable($rows[$sent->id]))->toBeFalse();
+});
+
+it('counts the selectable rows without loading a recipient', function () {
+    $draft = EmailDraft::factory()->sent()->create();
+    deliveryWithFailures($draft, 'failed', 0);
+    deliveryWithFailures($draft, 'sent', 0);
+    $component = deliveriesFor($draft)->instance();
+    $loaded = 0;
+    Recipient::retrieved(function () use (&$loaded) {
+        $loaded++;
+    });
+
+    expect($component->getAllSelectableTableRecordsCount())->toBe(1)
+        ->and($loaded)->toBe(0);
+});
+
 it('retries the selected rows', function () {
     config()->set('queue.default', 'database');
     $draft = EmailDraft::factory()->sent()->create();
