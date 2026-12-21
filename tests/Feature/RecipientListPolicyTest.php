@@ -49,3 +49,24 @@ it('forwards the list instance to the resolver for per-model abilities', functio
     expect($captured['restore-recipient-list'])->toBe($list);
     expect($captured['force-delete-recipient-list'])->toBe($list);
 });
+
+it('checks the bulk abilities without a model', function () {
+    $captured = [];
+    EmailComposer::resolveAbilityUsing(function ($user, $ability, $model) use (&$captured) {
+        $captured[$ability] = $model;
+
+        return true;
+    });
+
+    $user = UserFactory::new()->create();
+
+    expect($user->can('deleteAny', RecipientList::class))->toBeTrue();
+    expect($user->can('restoreAny', RecipientList::class))->toBeTrue();
+    expect($user->can('forceDeleteAny', RecipientList::class))->toBeTrue();
+
+    expect($captured)->toBe([
+        'delete-recipient-list' => null,
+        'restore-recipient-list' => null,
+        'force-delete-recipient-list' => null,
+    ]);
+});

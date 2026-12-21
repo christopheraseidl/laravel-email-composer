@@ -204,3 +204,24 @@ it('forwards the draft to the resolver for per-model abilities', function () {
     expect($captured['restore-draft'])->toBe($draft);
     expect($captured['force-delete-draft'])->toBe($draft);
 });
+
+it('checks the bulk abilities without a model', function () {
+    $captured = [];
+    EmailComposer::resolveAbilityUsing(function ($user, $ability, $model) use (&$captured) {
+        $captured[$ability] = $model;
+
+        return true;
+    });
+
+    $user = UserFactory::new()->create();
+
+    expect($user->can('deleteAny', EmailDraft::class))->toBeTrue();
+    expect($user->can('restoreAny', EmailDraft::class))->toBeTrue();
+    expect($user->can('forceDeleteAny', EmailDraft::class))->toBeTrue();
+
+    expect($captured)->toBe([
+        'delete-draft' => null,
+        'restore-draft' => null,
+        'force-delete-draft' => null,
+    ]);
+});
