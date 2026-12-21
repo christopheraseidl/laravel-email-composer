@@ -88,6 +88,7 @@ class TestCase extends Orchestra
         $dir = sys_get_temp_dir().'/email-composer-tests-'.(getenv('TEST_TOKEN') ?: '0');
         $app->useDatabasePath($dir);
         $app->useConfigPath($dir.'/config');
+        config()->set('view.compiled', $dir.'/views');
         config()->set('database.default', 'testing');
         config()->set('database.connections.testing', $this->databaseConnection());
         config()->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
