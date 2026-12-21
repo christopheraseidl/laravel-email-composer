@@ -205,6 +205,15 @@ it('scopes drafts to a status', function () {
         ->toBe([$underReview->id]);
 });
 
+it('matches percent signs and underscores in a subject search literally', function () {
+    $percent = EmailDraft::factory()->create(['subject' => ['en' => '50% off']]);
+    $underscore = EmailDraft::factory()->create(['subject' => ['en' => 'snake_case']]);
+    EmailDraft::factory()->create(['subject' => ['en' => '500 offers', 'es' => 'snake case']]);
+
+    expect(EmailDraft::query()->subjectContains('0% o')->pluck('id')->all())->toBe([$percent->id])
+        ->and(EmailDraft::query()->subjectContains('e_c')->pluck('id')->all())->toBe([$underscore->id]);
+});
+
 it('keeps the draft and nulls author_id when the author is deleted', function () {
     $user = UserFactory::new()->create();
     $draft = EmailDraft::factory()->create(['author_id' => $user->id]);
