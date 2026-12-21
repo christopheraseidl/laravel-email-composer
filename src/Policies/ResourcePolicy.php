@@ -61,6 +61,14 @@ abstract class ResourcePolicy
     }
 
     /**
+     * Determine whether the user can delete any models.
+     */
+    public function deleteAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, "delete-{$this->singular()}");
+    }
+
+    /**
      * Determine whether the user can restore the model.
      */
     public function restore(Authenticatable $user, Model $model): bool
@@ -69,10 +77,26 @@ abstract class ResourcePolicy
     }
 
     /**
+     * Determine whether the user can restore any models.
+     */
+    public function restoreAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, "restore-{$this->singular()}");
+    }
+
+    /**
      * Determine whether the user can permanently delete the model.
      */
     public function forceDelete(Authenticatable $user, Model $model): bool
     {
         return EmailComposer::userCan($user, "force-delete-{$this->singular()}", $model);
+    }
+
+    /**
+     * Determine whether the user can permanently delete any models.
+     */
+    public function forceDeleteAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, "force-delete-{$this->singular()}");
     }
 }

@@ -57,6 +57,14 @@ class EmailDraftPolicy
     }
 
     /**
+     * Determine whether the user can delete any models.
+     */
+    public function deleteAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, 'delete-draft');
+    }
+
+    /**
      * Determine whether the user can submit the draft for review.
      */
     public function submit(Authenticatable $user, EmailDraft $draft): bool
@@ -137,10 +145,26 @@ class EmailDraftPolicy
     }
 
     /**
+     * Determine whether the user can restore any models.
+     */
+    public function restoreAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, 'restore-draft');
+    }
+
+    /**
      * Determine whether the user can permanently delete the model.
      */
     public function forceDelete(Authenticatable $user, EmailDraft $draft): bool
     {
         return $draft->canBeDeleted() && EmailComposer::userCan($user, 'force-delete-draft', $draft);
+    }
+
+    /**
+     * Determine whether the user can permanently delete any models.
+     */
+    public function forceDeleteAny(Authenticatable $user): bool
+    {
+        return EmailComposer::userCan($user, 'force-delete-draft');
     }
 }

@@ -71,9 +71,12 @@ class EmailDraftsTable
             ->recordUrl(fn (EmailDraft $record): ?string => EmailDraftResource::canView($record) ? EmailDraftResource::getUrl('edit', ['record' => $record]) : null)
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                    ForceDeleteBulkAction::make(),
-                    RestoreBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->authorizeIndividualRecords(),
+                    ForceDeleteBulkAction::make()
+                        ->authorizeIndividualRecords(),
+                    RestoreBulkAction::make()
+                        ->authorizeIndividualRecords(),
                 ]),
             ])
             ->modifyQueryUsing(fn ($query) => $query->with('author'));
