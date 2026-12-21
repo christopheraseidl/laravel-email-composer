@@ -15,6 +15,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 
@@ -29,6 +30,7 @@ class EmailDraftsTable
             ->columns([
                 TextColumn::make('subject')
                     ->label(__('email-composer::drafts.columns.subject'))
+                    ->searchable(query: static::searchSubject(...))
                     ->wrap()
                     ->description(fn (EmailDraft $record): Htmlable => new HtmlString(Blade::render(
                         '<x-filament::badge :color="$color">{{ $label }}</x-filament::badge>',
@@ -80,5 +82,11 @@ class EmailDraftsTable
                 ]),
             ])
             ->modifyQueryUsing(fn ($query) => $query->with('author'));
+    }
+
+    /** @param Builder<EmailDraft> $query */
+    protected static function searchSubject(Builder $query, string $search): void
+    {
+        $query->subjectContains($search);
     }
 }

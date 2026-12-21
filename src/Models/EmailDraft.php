@@ -350,4 +350,35 @@ class EmailDraft extends Model
     {
         $query->where('status', $status->value);
     }
+
+    /**
+     * Drafts whose subject contains the search in any configured locale, ignoring case.
+     * `lower()` runs on both sides because MySQL compares JSON values with a binary
+     * collation. The JSON path is passed as a query parameter, not written into the SQL,
+     * because PHPStan accepts raw SQL only as a fixed string.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function subjectContains(Builder $query, string $search): void
+    {
+        $config = EmailComposer::config();
+        $locales = array_unique([...$config->locales(), $config->defaultLocale()]);
+        $driver = $this->getConnection()->getDriverName();
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+
+        $sql = match ($driver) {
+            'pgsql' => "lower(subject ->> ?::text) like lower(?) escape '!'",
+            'sqlite' => "lower(json_extract(subject, ?)) like lower(?) escape '!'",
+            default => "lower(json_unquote(json_extract(subject, ?))) like lower(?) escape '!'",
+        };
+
+        $query->where(function (Builder $query) use ($locales, $driver, $pattern, $sql): void {
+            foreach ($locales as $locale) {
+                $path = $driver === 'pgsql' ? $locale : "$.\"{$locale}\"";
+
+                $query->orWhereRaw($sql, [$path, $pattern]);
+            }
+        });
+    }
 }

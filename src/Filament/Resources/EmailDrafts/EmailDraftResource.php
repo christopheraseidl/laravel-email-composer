@@ -19,6 +19,8 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use LaraZeus\SpatieTranslatable\Resources\Concerns\Translatable;
 
 /**
@@ -76,6 +78,25 @@ class EmailDraftResource extends Resource
         return __('email-composer::drafts.plural_label');
     }
 
+    /**
+     * Filament searches only a resource that lists an attribute. The record title,
+     * `localized_subject`, is an accessor, so applyGlobalSearchAttributeConstraints()
+     * searches the subject in its place.
+     *
+     * @return list<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['subject'];
+    }
+
+    // Opens the edit page, as the table's rows do. Filament would point a draft the user
+    // can view but not edit at a view table action the resource does not have.
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return static::canView($record) ? static::getUrl('edit', ['record' => $record]) : null;
+    }
+
     /** @return array<int, string> */
     public static function getTranslatableLocales(): array
     {
@@ -90,5 +111,11 @@ class EmailDraftResource extends Resource
         return in_array($locale, static::getTranslatableLocales(), true)
             ? $locale
             : static::getTranslatableLocales()[0];
+    }
+
+    /** @param Builder<EmailDraft> $query */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        $query->subjectContains($search);
     }
 }
