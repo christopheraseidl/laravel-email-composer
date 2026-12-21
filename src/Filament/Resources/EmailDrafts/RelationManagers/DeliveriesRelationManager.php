@@ -19,6 +19,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -120,7 +121,10 @@ class DeliveriesRelationManager extends RelationManager
                     ->deselectRecordsAfterCompletion(),
             ])
             // Retry selected is the only bulk action, and only a failed row can be retried.
-            ->checkIfRecordIsSelectableUsing(fn (Recipient $record) => $this->failed($record))
+            ->selectableRecordsQuery(fn (Builder $query) => $query->where(
+                'email_composer_draft_recipient.delivery_status',
+                EmailDeliveryStatus::Failed->value,
+            ))
             // A recipient deleted after the send still has a result.
             ->modifyQueryUsing(fn ($query) => $query->withTrashed()->addSelect([
                 'failed_attempts' => SendFailure::query()
@@ -143,12 +147,7 @@ class DeliveriesRelationManager extends RelationManager
 
     protected function failed(Recipient $recipient): bool
     {
-        // Filament checks selectability on some rows without hydrating the pivot, which leaves the alias column.
-        $status = $recipient->relationLoaded('pivot')
-            ? $recipient->getRelation('pivot')->getAttribute('delivery_status')
-            : $recipient->getAttribute('pivot_delivery_status');
-
-        return $status === EmailDeliveryStatus::Failed->value;
+        return $recipient->getRelation('pivot')->getAttribute('delivery_status') === EmailDeliveryStatus::Failed->value;
     }
 
     /** @return HasMany<Delivery, EmailDraft> */
