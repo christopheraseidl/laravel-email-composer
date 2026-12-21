@@ -10,11 +10,11 @@ beforeEach(function () {
     EmailTheme::current()->update(['logo_path' => 'email-composer/logos/old.png']);
 });
 
-it('deletes the old logo when it is replaced or removed', function (?string $newPath) {
+it('keeps the old logo when it is replaced or removed', function (?string $newPath) {
     app(UpdateTheme::class)(EmailTheme::current(), ['logo_path' => $newPath]);
 
     expect(EmailTheme::current()->logo_path)->toBe($newPath);
-    Storage::disk('public')->assertMissing('email-composer/logos/old.png');
+    Storage::disk('public')->assertExists('email-composer/logos/old.png');
 })->with([
     'replaced' => 'email-composer/logos/new.png',
     'removed' => null,

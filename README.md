@@ -228,6 +228,7 @@ email. Theme and template CSS are trusted and skip HTMLPurifier.
 
 - The default theme has light and dark modes. Apple Mail, iOS Mail, Outlook.com, and Outlook for Mac, iOS, and Android follow the reader's dark mode. Gmail and Outlook for Windows ignore it, and Gmail applies its own dark colours.
 - **Restore default CSS** replaces the theme CSS with the package default and keeps the logo.
+- Replacing or removing an uploaded logo keeps the old file, since approved drafts and sent emails link to it.
 
 ```php
 use CSeidl\EmailComposer\Models\EmailTheme;

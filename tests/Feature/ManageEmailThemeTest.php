@@ -49,7 +49,7 @@ it('uploads a logo to the public disk and clears the logo url', function () {
     Storage::disk('public')->assertExists($theme->logo_path);
 });
 
-it('deletes the uploaded logo when a url replaces it', function () {
+it('keeps the uploaded logo when a url replaces it', function () {
     Storage::disk('public')->put('email-composer/logos/old.png', 'old');
     EmailTheme::current()->update(['logo_path' => 'email-composer/logos/old.png']);
 
@@ -61,7 +61,7 @@ it('deletes the uploaded logo when a url replaces it', function () {
     expect(EmailTheme::current()->refresh())
         ->logo_path->toBeNull()
         ->logo_url->toBe('https://example.com/logo.png');
-    Storage::disk('public')->assertMissing('email-composer/logos/old.png');
+    Storage::disk('public')->assertExists('email-composer/logos/old.png');
 });
 
 it('submits the form to save', function () {
