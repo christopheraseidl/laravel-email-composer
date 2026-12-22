@@ -21,7 +21,7 @@ class RetryDeliveries
      * @param  array<int, int|string>  $recipientIds  recipients in other statuses are left alone
      * @return int the recipients sent again
      *
-     * @throws InvalidDraftStatus when the draft is not sending, sent or cancelled
+     * @throws InvalidDraftStatus when the draft is not sending, sent, failed or cancelled
      * @throws NoRecipients when none of the recipients failed or was cancelled
      */
     public function __invoke(EmailDraft $draft, array $recipientIds): int

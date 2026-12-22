@@ -97,6 +97,7 @@ return [
         'cannot_approve' => "Cannot approve draft #:id: status is ':status', expected ':expected'.",
         'cannot_publish' => "Cannot publish draft #:id: the ':locale' file could not be stored.",
         'cannot_mark_sent' => "Cannot mark draft #:id as sent: status is ':status', expected ':expected'.",
+        'cannot_mark_failed' => "Cannot mark draft #:id as failed: status is ':status', expected ':expected'.",
         'cannot_return' => "Cannot return draft #:id to draft: status is ':status'.",
         'cannot_send' => "Cannot send draft #:id: status is ':status', expected ':expected'.",
         'no_recipients' => 'Cannot send draft #:id: it has no recipients.',
@@ -115,6 +116,7 @@ return [
         'approved' => 'Approved',
         'sending' => 'Sending',
         'sent' => 'Sent',
+        'failed' => 'Failed',
         'cancelled' => 'Cancelled',
     ],
     'audience' => [
@@ -175,6 +177,7 @@ return [
             'waiting' => 'Waiting for the rate limits: :count',
         ],
         'gave_up' => 'Gave up after :count failed attempts.',
+        'failed_count' => '{1} 1 delivery failed|[2,*] :count deliveries failed',
     ],
     'delivery_status' => [
         'pending' => 'Pending',

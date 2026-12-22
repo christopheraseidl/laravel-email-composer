@@ -38,6 +38,50 @@ it('filters drafts by status', function () {
         ->assertCountTableRecords(1);
 });
 
+it('shows how many deliveries failed only once sending has started', function (EmailDraftStatus $status) {
+    [$one, $two] = EmailDraft::factory()->count(2)->create(['status' => $status])->all();
+    $one->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => 'failed']);
+    $one->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => 'sent']);
+    $two->recipients()->attach(Recipient::factory()->count(2)->create()->modelKeys(), ['delivery_status' => 'failed']);
+
+    $list = livewire(ListEmailDrafts::class);
+
+    $status->hasStartedSending()
+        ? $list->assertSee(['1 delivery failed', '2 deliveries failed'])
+        : $list->assertDontSee(['1 delivery failed', '2 deliveries failed']);
+})->with(EmailDraftStatus::cases());
+
+it('shows no failed count when no delivery failed', function () {
+    $draft = EmailDraft::factory()->sent()->create();
+    $draft->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => 'sent']);
+
+    livewire(ListEmailDrafts::class)
+        ->assertCanSeeTableRecords([$draft])
+        ->assertDontSee(['delivery failed', 'deliveries failed']);
+});
+
+it('lists several drafts with as many queries as one', function () {
+    $createDraft = fn () => EmailDraft::factory()->sent()->create()
+        ->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => 'failed']);
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+    $listQueries = function () use (&$queries) {
+        $queries = 0;
+        livewire(ListEmailDrafts::class)->assertSee('1 delivery failed');
+
+        return $queries;
+    };
+
+    $createDraft();
+    $forOne = $listQueries();
+    $createDraft();
+    $createDraft();
+
+    expect($listQueries())->toBe($forOne);
+});
+
 it('searches drafts by subject in every locale, ignoring case', function () {
     $english = EmailDraft::factory()->create(['subject' => ['en' => 'Zephyr news', 'es' => 'Noticias']]);
     $spanish = EmailDraft::factory()->create(['subject' => ['en' => 'News', 'es' => 'Noticias de Zephyr']]);

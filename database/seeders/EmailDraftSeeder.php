@@ -65,6 +65,11 @@ class EmailDraftSeeder extends Seeder
         $this->attachDeliveries($sent, collect([$deleted]), EmailDeliveryStatus::Sent);
         $deleted->delete();
 
+        // 1 failed: none delivered, one unsubscribed before the send
+        $failed = $factory->failed()->create();
+        $this->attachDeliveries($failed, $recipients->random(4), EmailDeliveryStatus::Failed);
+        $this->attachDeliveries($failed, Recipient::unsubscribed()->take(1)->get(), EmailDeliveryStatus::Skipped);
+
         // 1 sending: some delivered, one failed, one queued, two waiting for room
         // in the rate limits
         $sending = $factory->sending()->create();

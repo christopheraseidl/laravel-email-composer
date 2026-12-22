@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
 use CSeidl\EmailComposer\Actions\Drafts\MarkDraftCancelled;
+use CSeidl\EmailComposer\Actions\Drafts\MarkDraftFailed;
 use CSeidl\EmailComposer\Actions\Drafts\MarkDraftSent;
 use CSeidl\EmailComposer\Actions\Drafts\ReturnDraftToDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
@@ -169,6 +170,7 @@ it('rejects an invalid transition', function (string $state, string $action, str
     'return a sent draft to draft' => ['sent', ReturnDraftToDraft::class, 'Cannot return draft #%d to draft:'],
     'mark an approved draft sent' => ['approved', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
     'mark an already sent draft sent' => ['sent', MarkDraftSent::class, 'Cannot mark draft #%d as sent:'],
+    'mark an approved draft failed' => ['approved', MarkDraftFailed::class, 'Cannot mark draft #%d as failed:'],
     'mark an approved draft cancelled' => ['approved', MarkDraftCancelled::class, 'Cannot mark draft #%d as cancelled:'],
     'submit a sent draft' => ['sent', SubmitDraft::class, 'Cannot submit draft #%d:'],
 ]);

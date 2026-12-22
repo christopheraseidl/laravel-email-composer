@@ -97,6 +97,7 @@ return [
         'cannot_approve' => 'No se puede aprobar el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'cannot_publish' => 'No se puede publicar el borrador n.º :id: no se pudo guardar el archivo «:locale».',
         'cannot_mark_sent' => 'No se puede marcar como enviado el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
+        'cannot_mark_failed' => 'No se puede marcar como fallido el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'cannot_return' => 'No se puede devolver a borrador el borrador n.º :id: su estado es «:status».',
         'cannot_send' => 'No se puede enviar el borrador n.º :id: su estado es «:status» y debería ser «:expected».',
         'no_recipients' => 'No se puede enviar el borrador n.º :id: no tiene destinatarios.',
@@ -115,6 +116,7 @@ return [
         'approved' => 'Aprobado',
         'sending' => 'Enviando',
         'sent' => 'Enviado',
+        'failed' => 'Fallido',
         'cancelled' => 'Cancelado',
     ],
     'audience' => [
@@ -175,6 +177,7 @@ return [
             'waiting' => 'Esperando los límites de envío: :count',
         ],
         'gave_up' => 'Se abandonó tras :count intentos fallidos.',
+        'failed_count' => '{1} 1 entrega fallida|[2,*] :count entregas fallidas',
     ],
     'delivery_status' => [
         'pending' => 'Pendiente',

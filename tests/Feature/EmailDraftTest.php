@@ -263,10 +263,10 @@ it('allows a step only in its statuses', function (string $method, array $allowe
     'send' => ['canBeSent', [EmailDraftStatus::Approved]],
     'cancel' => ['canBeCancelled', [EmailDraftStatus::Sending]],
     'resume' => ['canBeResumed', [EmailDraftStatus::Cancelled]],
-    'retry' => ['canBeRetried', [EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Cancelled]],
-    'test' => ['canBeTested', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Sending, EmailDraftStatus::Cancelled]],
+    'retry' => ['canBeRetried', [EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
+    'test' => ['canBeTested', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Sending, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
     'delete' => ['canBeDeleted', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved]],
-    'return to draft' => ['canReturnToDraft', [EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Cancelled]],
+    'return to draft' => ['canReturnToDraft', [EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
 ]);
 
 it('refuses every step but delete on a trashed draft', function (string $method) {

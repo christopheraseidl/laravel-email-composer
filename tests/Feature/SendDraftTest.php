@@ -3,6 +3,7 @@
 use CSeidl\EmailComposer\Actions\Drafts\ApproveDraft;
 use CSeidl\EmailComposer\Actions\Drafts\CancelSend;
 use CSeidl\EmailComposer\Actions\Drafts\QueueSends;
+use CSeidl\EmailComposer\Actions\Drafts\RetryDeliveries;
 use CSeidl\EmailComposer\Actions\Drafts\ReturnDraftToDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
 use CSeidl\EmailComposer\Actions\Drafts\SubmitDraft;
@@ -195,6 +196,71 @@ it('ends cancelled when cancelled during the send and sent when not', function (
     'cancelled' => [true, EmailDraftStatus::Cancelled],
     'not cancelled' => [false, EmailDraftStatus::Sent],
 ]);
+
+it('ends in the status its deliveries leave it in, with sent_at set only when sent', function (array $deliveries, EmailDraftStatus $status) {
+    $draft = EmailDraft::factory()->sending()->create();
+
+    foreach ($deliveries as $delivery) {
+        $draft->recipients()->attach(Recipient::factory()->create(), ['delivery_status' => $delivery]);
+    }
+
+    app(QueueSends::class)($draft);
+
+    expect($draft->refresh()->status)->toBe($status)
+        ->and($draft->sent_at !== null)->toBe($status === EmailDraftStatus::Sent);
+})->with([
+    'every delivery failed' => [['failed', 'failed'], EmailDraftStatus::Failed],
+    'one failed and the rest were skipped' => [['failed', 'skipped', 'skipped'], EmailDraftStatus::Failed],
+    'one was sent and the rest failed' => [['sent', 'failed', 'failed'], EmailDraftStatus::Sent],
+    'every recipient was skipped' => [['skipped', 'skipped'], EmailDraftStatus::Sent],
+    'one failed and one was cancelled' => [['failed', 'cancelled'], EmailDraftStatus::Cancelled],
+]);
+
+it('ends a retry by its result, but keeps a draft that was sent before sent', function (string $state, bool $succeeds, EmailDraftStatus $status) {
+    config()->set('email-composer.queue.connection', 'database');
+    config()->set('email-composer.queue.queue', null);
+    $draft = draftInState($state);
+    $recipient = Recipient::factory()->create();
+    $draft->recipients()->attach($recipient, ['delivery_status' => 'failed']);
+    $this->mock(EmailSenderInterface::class)->shouldReceive('send')->times($succeeds ? 1 : 3)
+        ->andReturnUsing(fn () => $succeeds ? null : throw new RuntimeException('SMTP down'));
+
+    app(RetryDeliveries::class)($draft, [$recipient->id]);
+
+    // One try each pass, which the job's 30 second backoff spaces.
+    foreach (range(1, 3) as $try) {
+        workDatabaseQueue();
+        $this->travel(31)->seconds();
+    }
+
+    expect($draft->fresh()->status)->toBe(EmailDraftStatus::Sending);
+
+    $this->artisan('email-composer:queue-sends');
+
+    expect($draft->refresh()->status)->toBe($status)
+        ->and($draft->sent_at !== null)->toBe($status === EmailDraftStatus::Sent)
+        ->and($draft->recipients()->sole()->pivot->delivery_status)->toBe($succeeds ? 'sent' : 'failed');
+})->with([
+    'a failed draft, delivered' => ['failed', true, EmailDraftStatus::Sent],
+    'a failed draft, failing again' => ['failed', false, EmailDraftStatus::Failed],
+    'a sent draft, failing again' => ['sent', false, EmailDraftStatus::Sent],
+]);
+
+it('ends cancelled when a retry of a failed draft is cancelled', function () {
+    Queue::fake();
+    $draft = EmailDraft::factory()->failed()->create();
+    [$retried, $left] = Recipient::factory()->count(2)->create()->all();
+    $draft->recipients()->attach([$retried->id, $left->id], ['delivery_status' => 'failed']);
+
+    app(RetryDeliveries::class)($draft, [$retried->id]);
+    app(CancelSend::class)($draft->fresh());
+
+    expect($draft->fresh())
+        ->status->toBe(EmailDraftStatus::Cancelled)
+        ->sent_at->toBeNull()
+        ->and($draft->recipients()->orderBy('email_composer_recipients.id')->pluck('delivery_status')->all())
+        ->toBe(['cancelled', 'failed']);
+});
 
 it('resends to every recipient after a cancelled send is edited and approved again', function () {
     Storage::fake(config('email-composer.storage.disk'));

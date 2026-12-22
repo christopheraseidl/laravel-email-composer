@@ -41,6 +41,7 @@ class EmailDraftForm
                         EmailDraftStatus::Approved => Heroicon::OutlinedCheckCircle,
                         EmailDraftStatus::Sending => Heroicon::OutlinedArrowPath,
                         EmailDraftStatus::Sent => Heroicon::OutlinedPaperAirplane,
+                        EmailDraftStatus::Failed => Heroicon::OutlinedExclamationTriangle,
                         EmailDraftStatus::Cancelled => Heroicon::OutlinedStopCircle,
                     }),
                 Select::make('template')

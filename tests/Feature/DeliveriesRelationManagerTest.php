@@ -85,11 +85,11 @@ it('is hidden before the draft is sent', function (EmailDraftStatus $status) {
     expect(DeliveriesRelationManager::canViewForRecord($draft, EditEmailDraft::class))->toBeFalse();
 })->with([EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved]);
 
-it('is shown once the draft is sending, sent or cancelled', function (EmailDraftStatus $status) {
+it('is shown once the draft is sending, sent, failed or cancelled', function (EmailDraftStatus $status) {
     $draft = EmailDraft::factory()->create(['status' => $status]);
 
     expect(DeliveriesRelationManager::canViewForRecord($draft, EditEmailDraft::class))->toBeTrue();
-})->with([EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Cancelled]);
+})->with([EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]);
 
 it('lists the deliveries of a cancelled draft', function () {
     $draft = EmailDraft::factory()->cancelled()->create();
@@ -139,7 +139,7 @@ it('shows Retry on failed rows only, once the draft has been sent', function (st
         ->assertActionVisible(TestAction::make('retry')->table($failed))
         ->assertActionHidden(TestAction::make('retry')->table($sent))
         ->assertActionVisible(TestAction::make('retry_failed')->table());
-})->with(['sending', 'sent', 'cancelled']);
+})->with(['sending', 'sent', 'failed', 'cancelled']);
 
 it('hides Retry without send-draft', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, string $ability) => $ability !== 'send-draft');

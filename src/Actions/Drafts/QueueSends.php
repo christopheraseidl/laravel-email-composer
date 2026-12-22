@@ -17,8 +17,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Queues a sending draft's unqueued recipients, as many as the rate limits have room for,
- * and once none is pending, marks the draft sent, or cancelled while any recipient is.
+ * Queues a sending draft's unqueued recipients, as many as the rate limits have room for.
+ * Once none is pending, marks the draft cancelled while any recipient is, failed when a
+ * delivery failed and none was sent, and otherwise sent.
  *
  * @internal
  */
@@ -34,6 +35,7 @@ class QueueSends
         protected SendRateLimiter $limiter,
         protected QueueFactory $queue,
         protected MarkDraftSent $markDraftSent,
+        protected MarkDraftFailed $markDraftFailed,
         protected MarkDraftCancelled $markDraftCancelled,
         protected ConfigService $config,
     ) {}
@@ -90,11 +92,21 @@ class QueueSends
                 return;
             }
 
-            // A cancelled draft retried in part stays cancelled.
-            $draft->deliveries()->inStatus(EmailDeliveryStatus::Cancelled)->exists()
-                ? ($this->markDraftCancelled)($draft)
-                : ($this->markDraftSent)($draft);
+            match (true) {
+                // A cancelled draft retried in part stays cancelled.
+                $draft->deliveries()->inStatus(EmailDeliveryStatus::Cancelled)->exists() => ($this->markDraftCancelled)($draft),
+                $this->sendFailed($draft) => ($this->markDraftFailed)($draft),
+                default => ($this->markDraftSent)($draft),
+            };
         });
+    }
+
+    /** A draft with a sent_at was sent before, so a retry that fails leaves it sent. */
+    protected function sendFailed(EmailDraft $draft): bool
+    {
+        return $draft->sent_at === null
+            && $draft->deliveries()->inStatus(EmailDeliveryStatus::Failed)->exists()
+            && $draft->deliveries()->inStatus(EmailDeliveryStatus::Sent)->doesntExist();
     }
 
     /**

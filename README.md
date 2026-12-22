@@ -101,7 +101,8 @@ EmailComposer::resolveAbilityUsing(
 - **Theme:** `view-theme`, `update-theme`
 
 Draft status rules apply on top of the resolver. For example, only a `draft`
-can be edited, and a draft that is `sending` or `sent` cannot be deleted.
+can be edited, and a draft that is `sending`, `sent` or `failed` cannot be
+deleted.
 
 A resolver that scopes `view-draft` to the author must allow the model-less
 call, which decides whether the draft list is visible:
@@ -246,8 +247,9 @@ The action classes are in `CSeidl\EmailComposer\Actions\Drafts`.
 2. `under_review`: read-only and open to review links (`app(SubmitDraft::class)($draft)`)
 3. `approved`: one HTML file stored per locale (`app(ApproveDraft::class)($draft, $user)`)
 4. `sending`: recipient jobs queued (`EmailComposer::send($draft)`)
-5. `sent`: every recipient job has run
-6. `cancelled`: the send was cancelled before reaching every recipient
+5. `sent`: every recipient job has run; some deliveries may have failed
+6. `failed`: every recipient job has run, at least one delivery failed, and none was sent
+7. `cancelled`: the send was cancelled before reaching every recipient
 
 `app(ReturnDraftToDraft::class)($draft)` moves an `under_review` draft
 back to `draft`.
@@ -285,7 +287,7 @@ A draft's `audience` is one of:
 
 Sending needs a queue worker and Laravel's scheduler. The package schedules
 `email-composer:queue-sends`, which queues the sends the rate limits allow
-and marks each draft `sent`.
+and marks each draft `sent` or `failed`.
 
 - **Preview** renders the last saved version of the draft in the panel, in any locale.
 - **Send test** sends the draft to up to 10 addresses. The subject starts with `[Test]`, the unsubscribe link goes nowhere, and no delivery is recorded.
@@ -394,7 +396,7 @@ Once per clone:
 ```bash
 composer run serve                  # builds, then serves http://127.0.0.1:8000/admin
 vendor/bin/testbench queue:work     # second terminal, sends mail and runs imports
-vendor/bin/testbench schedule:work  # third terminal, queues the rest of each send and marks it sent
+vendor/bin/testbench schedule:work  # third terminal, queues the rest of each send and marks it sent or failed
 ```
 
 - Log in as `test@example.com` / `password`.
