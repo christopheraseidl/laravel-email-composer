@@ -78,6 +78,13 @@ class EmailDraftFactory extends Factory
         ]);
     }
 
+    public function failed(): static
+    {
+        return $this->approved()->state(fn () => [
+            'status' => EmailDraftStatus::Failed,
+        ]);
+    }
+
     public function cancelled(): static
     {
         return $this->approved()->state(fn () => [

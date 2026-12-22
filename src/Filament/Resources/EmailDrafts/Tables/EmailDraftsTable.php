@@ -2,8 +2,10 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Tables;
 
+use CSeidl\EmailComposer\Enums\EmailDeliveryStatus;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Filament\Resources\EmailDrafts\EmailDraftResource;
+use CSeidl\EmailComposer\Models\Delivery;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Support\NameWithEmail;
 use Filament\Actions\BulkActionGroup;
@@ -32,10 +34,7 @@ class EmailDraftsTable
                     ->label(__('email-composer::drafts.columns.subject'))
                     ->searchable(query: static::searchSubject(...))
                     ->wrap()
-                    ->description(fn (EmailDraft $record): Htmlable => new HtmlString(Blade::render(
-                        '<x-filament::badge :color="$color">{{ $label }}</x-filament::badge>',
-                        ['color' => $record->status->color(), 'label' => $record->status->label()],
-                    )), position: 'above'),
+                    ->description(static::badges(...), position: 'above'),
                 TextColumn::make('author_id')
                     ->label(__('email-composer::drafts.columns.author'))
                     ->formatStateUsing(function ($record): string {
@@ -81,7 +80,31 @@ class EmailDraftsTable
                         ->authorizeIndividualRecords(),
                 ]),
             ])
-            ->modifyQueryUsing(fn ($query) => $query->with('author'));
+            ->modifyQueryUsing(fn ($query) => $query->with('author')->withCount([
+                'deliveries as failed_deliveries_count' => static::whereFailed(...),
+            ]));
+    }
+
+    protected static function badges(EmailDraft $record): Htmlable
+    {
+        // A draft returned to draft keeps the delivery rows of its last send.
+        $failed = $record->status->hasStartedSending() ? (int) $record->getAttribute('failed_deliveries_count') : 0;
+
+        return new HtmlString(Blade::render(
+            <<<'BLADE'
+                <x-filament::badge :color="$color">{{ $label }}</x-filament::badge>
+                @if ($failed > 0)
+                    <x-filament::badge color="danger">{{ trans_choice('email-composer::drafts.deliveries.failed_count', $failed) }}</x-filament::badge>
+                @endif
+                BLADE,
+            ['color' => $record->status->color(), 'label' => $record->status->label(), 'failed' => $failed],
+        ));
+    }
+
+    /** @param Builder<Delivery> $query */
+    protected static function whereFailed(Builder $query): void
+    {
+        $query->inStatus(EmailDeliveryStatus::Failed);
     }
 
     /** @param Builder<EmailDraft> $query */
