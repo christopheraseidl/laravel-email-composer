@@ -32,6 +32,7 @@ class EmailDraftsTable
             ->columns([
                 TextColumn::make('subject')
                     ->label(__('email-composer::drafts.columns.subject'))
+                    ->state(static::subject(...))
                     ->searchable(query: static::searchSubject(...))
                     ->wrap()
                     ->description(static::badges(...), position: 'above'),
@@ -83,6 +84,11 @@ class EmailDraftsTable
             ->modifyQueryUsing(fn ($query) => $query->with('author')->withCount([
                 'deliveries as failed_deliveries_count' => static::whereFailed(...),
             ]));
+    }
+
+    protected static function subject(EmailDraft $record): string
+    {
+        return $record->subjectFor($record->getLocale()) ?: __('email-composer::drafts.untitled');
     }
 
     protected static function badges(EmailDraft $record): Htmlable
