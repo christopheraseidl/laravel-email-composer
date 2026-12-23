@@ -8,9 +8,11 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
+/**
+ * @internal
+ */
 class EmailTemplateForm
 {
     public static function configure(Schema $schema): Schema
@@ -18,9 +20,10 @@ class EmailTemplateForm
         return $schema
             ->components([
                 TextInput::make('name')
+                    ->label(__('email-composer::templates.fields.name'))
                     ->required()
                     ->live()
-                    ->afterStateUpdated(function (Get $get, Set $set, ?string $operation, ?string $old, ?string $state, ?Model $record) {
+                    ->afterStateUpdated(function (Get $get, Set $set, ?string $operation, ?string $old, ?string $state) {
                         if ($operation == 'edit') {
                             return;
                         }
@@ -32,17 +35,23 @@ class EmailTemplateForm
                         $set('key', Str::slug($state ?? ''));
                     }),
                 TextInput::make('key')
+                    ->label(__('email-composer::templates.fields.key'))
                     ->required()
                     ->maxLength(255)
                     ->unique(),
                 Textarea::make('body')
+                    ->label(__('email-composer::templates.fields.body'))
                     ->required()
                     ->autosize()
-                    ->helperText('Use [[ placeholder_name ]] tokens where draft content should be inserted. Declare every placeholder you use in the Placeholders field below.'),
+                    ->helperText(__('email-composer::templates.helpers.body')),
                 TagsInput::make('placeholders')
-                    ->placeholder('Add a placeholder name (e.g. greeting)')->helperText('The list of [[ placeholder_name ]] tokens used in the body. The draft composer will render one input per placeholder, per locale.'),
+                    ->label(__('email-composer::templates.fields.placeholders'))
+                    ->placeholder(__('email-composer::templates.helpers.placeholders_example'))
+                    ->helperText(__('email-composer::templates.helpers.placeholders')),
                 Textarea::make('css')
+                    ->label(__('email-composer::templates.fields.css'))
                     ->autosize(),
-            ]);
+            ])
+            ->columns(1);
     }
 }

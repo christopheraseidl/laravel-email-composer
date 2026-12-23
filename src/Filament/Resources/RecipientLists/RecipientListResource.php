@@ -3,10 +3,13 @@
 namespace CSeidl\EmailComposer\Filament\Resources\RecipientLists;
 
 use BackedEnum;
-use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Filament\Concerns\BindsTrashedRecords;
+use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
+use CSeidl\EmailComposer\Filament\Concerns\HasLocaleCasedLabels;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\CreateRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\EditRecipientList;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Pages\ListRecipientLists;
+use CSeidl\EmailComposer\Filament\Resources\RecipientLists\RelationManagers\RecipientsRelationManager;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Schemas\RecipientListForm;
 use CSeidl\EmailComposer\Filament\Resources\RecipientLists\Tables\RecipientListsTable;
 use CSeidl\EmailComposer\Models\RecipientList;
@@ -14,14 +17,21 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
+/**
+ * @internal
+ */
 class RecipientListResource extends Resource
 {
+    use BindsTrashedRecords;
+    use HasEmailComposerNavigation;
+    use HasLocaleCasedLabels;
+
     protected static ?string $model = RecipientList::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUserGroup;
+
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -35,6 +45,13 @@ class RecipientListResource extends Resource
         return RecipientListsTable::configure($table);
     }
 
+    public static function getRelations(): array
+    {
+        return [
+            RecipientsRelationManager::class,
+        ];
+    }
+
     public static function getPages(): array
     {
         return [
@@ -44,16 +61,13 @@ class RecipientListResource extends Resource
         ];
     }
 
-    public static function getNavigationGroup(): ?string
+    public static function getModelLabel(): string
     {
-        return EmailComposer::config()->navigationGroup();
+        return __('email-composer::recipient_lists.label');
     }
 
-    public static function getRecordRouteBindingEloquentQuery(): Builder
+    public static function getPluralModelLabel(): string
     {
-        return parent::getRecordRouteBindingEloquentQuery()
-            ->withoutGlobalScopes([
-                SoftDeletingScope::class,
-            ]);
+        return __('email-composer::recipient_lists.plural_label');
     }
 }

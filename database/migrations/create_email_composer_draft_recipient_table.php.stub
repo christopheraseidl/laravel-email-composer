@@ -14,16 +14,19 @@ return new class extends Migration
         Schema::create('email_composer_draft_recipient', function (Blueprint $table) {
             $table->id();
             $table->foreignId('email_draft_id')->constrained('email_composer_drafts')->cascadeOnDelete();
-            $table->foreignId('recipient_id')->constrained('email_composer_recipients')->cascadeOnDelete();
+            $table->foreignId('recipient_id')->index()->constrained('email_composer_recipients')->cascadeOnDelete();
             $table->string('delivery_status')->default('pending');
             $table->string('locale', 10)->nullable();
             $table->timestamp('sent_at')->nullable();
             $table->text('error')->nullable();
             $table->unsignedTinyInteger('attempts')->default(0);
+            // When its current job was queued. null while it waits for room in the rate limits.
+            $table->timestamp('queued_at')->nullable();
             $table->timestamps();
 
-            $table->unique(['email_draft_id', 'recipient_id']);
-            $table->index('delivery_status');
+            // The generated names exceed MySQL's 64-character limit.
+            $table->unique(['email_draft_id', 'recipient_id'], 'email_composer_draft_recipient_unique');
+            $table->index(['email_draft_id', 'delivery_status'], 'email_composer_draft_recipient_status_index');
         });
     }
 

@@ -14,6 +14,14 @@ use LaraZeus\SpatieTranslatable\SpatieTranslatablePlugin;
 
 use function Pest\Livewire\livewire;
 
+dataset('navigation items', [
+    'drafts' => [EmailDraftResource::class],
+    'templates' => [EmailTemplateResource::class],
+    'recipients' => [RecipientResource::class],
+    'recipient lists' => [RecipientListResource::class],
+    'theme' => [ManageEmailTheme::class],
+]);
+
 it('registers the resources and the theme page on the panel', function () {
     $panel = Filament::getPanel('admin');
 
@@ -27,17 +35,11 @@ it('registers the resources and the theme page on the panel', function () {
         ->and($panel->getPages())->toContain(ManageEmailTheme::class);
 });
 
-it('puts the resources and the theme page in the configured navigation group', function (string $class) {
-    config(['email-composer.filament.navigation_group' => 'Mail']);
+it('puts each item in the configured navigation group', function (string $class) {
+    config()->set('email-composer.filament.navigation_group', 'Mail');
 
     expect($class::getNavigationGroup())->toBe('Mail');
-})->with([
-    RecipientResource::class,
-    RecipientListResource::class,
-    EmailTemplateResource::class,
-    EmailDraftResource::class,
-    ManageEmailTheme::class,
-]);
+})->with('navigation items');
 
 it('registers spatie-translatable with the package locales', function () {
     $plugin = Filament::getPanel('admin')->getPlugin('spatie-translatable');

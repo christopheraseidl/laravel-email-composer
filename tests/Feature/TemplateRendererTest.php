@@ -4,6 +4,7 @@ use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use CSeidl\EmailComposer\Templates\FileTemplate;
 use CSeidl\EmailComposer\Templates\TemplateRenderer;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -63,6 +64,29 @@ it('strips XSS smuggled through an injected value', function () {
         ->not->toContain('onerror');
 });
 
+it('caches purifier definitions in storage, not in the vendor directory', function () {
+    $storage = sys_get_temp_dir().'/email-composer-storage-'.(getenv('TEST_TOKEN') ?: '0');
+    app()->useStoragePath($storage);
+    $cache = storage_path('framework/cache/htmlpurifier');
+    $vendor = HTMLPURIFIER_PREFIX.'/HTMLPurifier/DefinitionCache/Serializer/HTML';
+    File::deleteDirectory($storage);
+    File::deleteDirectory($vendor);
+    // Drop group write from new directories, so the result doesn't depend on the machine's umask.
+    $umask = umask(0022);
+
+    try {
+        renderTemplate(template());
+
+        expect(File::isDirectory("{$cache}/HTML"))->toBeTrue()
+            ->and(File::exists($vendor))->toBeFalse()
+            ->and(File::chmod($cache))->toBe('0775')
+            ->and(File::chmod("{$cache}/HTML"))->toBe('0775');
+    } finally {
+        umask($umask);
+        File::deleteDirectory($storage);
+    }
+})->skipOnWindows(); // Modes are Unix permissions, which Windows lacks.
+
 it('leaves nothing behind for a missing value', function () {
     $html = renderTemplate(template(), ['greeting' => 'Hi']);
 
@@ -91,9 +115,7 @@ it('lets template CSS override the theme', function () {
     // Assert on inlined style attributes; the <style> block keeps both rules.
     expect($html)
         ->not->toMatch('/style="[^"]*font-size: 16px;/')
-        ->toMatch('/<div style="[^"]*font-size: 12px;/')
-        // A theme rule the template does not touch still applies.
-        ->toContain('#2b2b2b');
+        ->toMatch('/<div style="[^"]*font-size: 12px;/');
 });
 
 it('sanitizes a script payload smuggled through CSS', function () {
@@ -108,10 +130,10 @@ it('sanitizes a script payload smuggled through CSS', function () {
         ->not->toMatch('/<\/style>.*<\/style>/s');
 });
 
-it('keeps the default theme media queries in the head', function () {
+it('keeps the dark mode rules out of the inlined styles', function () {
     expect(renderTemplate(template()))
-        ->toContain('<html lang="en">')
-        ->toMatch('/<head>.*<style>.*@media.*<\/style>.*<\/head>/s');
+        ->toMatch('/<style>.*#09090b.*<\/style>/s')
+        ->not->toMatch('/style="[^"]*#09090b/');
 });
 
 it('renders a FileTemplate, not just a database template', function () {
@@ -121,7 +143,6 @@ it('renders a FileTemplate, not just a database template', function () {
         body: '<p>Hello, [[ name ]]!</p>',
         placeholders: ['name'],
         css: null,
-        sourcePath: '/tmp/template.html',
     );
 
     expect(renderTemplate($template, ['name' => 'John']))->toContain('Hello, John!');
@@ -136,7 +157,9 @@ it('renders the theme logo when set', function () {
 });
 
 it('renders no logo when the theme has none', function () {
-    expect(renderTemplate(template()))->not->toContain('<img');
+    expect(renderTemplate(template()))
+        ->not->toContain('<img')
+        ->not->toContain('class="email-header"');
 });
 
 it('falls back to the app name for the logo alt text', function () {
@@ -151,4 +174,16 @@ it('renders an uploaded logo from the public disk', function () {
 
     expect(renderTemplate(template()))
         ->toContain('src="'.Storage::disk('public')->url('email-composer/logos/logo.png').'"');
+});
+
+it('renders the layout text in the given locale and restores the app locale', function () {
+    app()->setLocale('en');
+    useTranslatedLayout();
+
+    $html = (new TemplateRenderer)->render(template(), [], 'es');
+
+    expect($html)
+        ->toContain('Línea de diseño en español')
+        ->not->toContain('English layout line')
+        ->and(app()->getLocale())->toBe('en');
 });

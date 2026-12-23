@@ -3,58 +3,66 @@
 namespace CSeidl\EmailComposer\Http\Controllers;
 
 use Carbon\Carbon;
-use CSeidl\EmailComposer\EmailComposer;
-use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
+use CSeidl\EmailComposer\Actions\Feedback\StoreReviewFeedback;
+use CSeidl\EmailComposer\Http\Requests\StoreReviewFeedbackRequest;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Review\ReviewLink;
+use CSeidl\EmailComposer\Services\ConfigService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\App;
 
+/**
+ * @internal
+ */
 class ReviewController
 {
+    public function __construct(
+        protected ConfigService $config,
+        protected RenderDraft $renderDraft,
+        protected StoreReviewFeedback $storeReviewFeedback,
+    ) {}
+
     public function show(Request $request, EmailDraft $draft): Response
     {
-        $this->ensureUnderReview($draft);
+        abort_if($draft->resolveTemplate() === null, 404);
 
-        $locales = EmailComposer::config()->locales();
-        $locale = EmailComposer::config()->localeOrDefault($request->query('locale'));
+        $locales = $this->config->locales();
+        $locale = $this->locale($request);
 
         $expires = Carbon::createFromTimestamp((int) $request->query('expires'));
         $localeLinks = collect($locales)->mapWithKeys(fn (string $code) => [
             $code => ReviewLink::for($draft, $code, $expires),
         ]);
 
+        App::setLocale($locale);
+
         return response()->view('email-composer::review.show', [
             'locale' => $locale,
             'localeLinks' => $localeLinks,
             'subject' => $draft->subjectFor($locale),
-            'html' => $draft->renderFor($locale),
+            'html' => ($this->renderDraft)($draft, $locale),
             'action' => $request->fullUrl(),
-        ])->withHeaders([
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Robots-Tag' => 'noindex',
         ]);
     }
 
-    public function store(Request $request, EmailDraft $draft): RedirectResponse
+    public function store(StoreReviewFeedbackRequest $request, EmailDraft $draft): RedirectResponse
     {
-        $this->ensureUnderReview($draft);
+        ($this->storeReviewFeedback)($draft, $request->validated());
 
-        $validated = $request->validate([
-            'reviewer_name' => ['required', 'string', 'max:255'],
-            'reviewer_email' => ['required', 'email', 'max:255'],
-            'comment' => ['required', 'string', 'max:10000'],
-        ]);
-
-        $draft->feedback()->create($validated);
+        $locale = $this->locale($request);
 
         return redirect()->to($request->fullUrl())
-            ->with('status', 'Thank you, your feedback has been sent.');
+            ->with('status', __('email-composer::review.notifications.thank_you', [], $locale));
     }
 
-    protected function ensureUnderReview(EmailDraft $draft): void
+    /** The link's locale, then the app's, then default_locale; the first one configured wins. */
+    protected function locale(Request $request): string
     {
-        abort_unless($draft->status === EmailDraftStatus::UnderReview, 404);
+        $locale = $request->query('locale');
+
+        return $this->config->localeOrDefault(in_array($locale, $this->config->locales(), true) ? $locale : app()->getLocale());
     }
 }

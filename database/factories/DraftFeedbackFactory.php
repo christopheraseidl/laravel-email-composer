@@ -5,16 +5,16 @@ namespace CSeidl\EmailComposer\Database\Factories;
 use CSeidl\EmailComposer\Database\Factories\Concerns\BuildsHostUsers;
 use CSeidl\EmailComposer\Models\DraftFeedback;
 use CSeidl\EmailComposer\Models\EmailDraft;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<DraftFeedback>
  */
-#[UseModel(DraftFeedback::class)]
 class DraftFeedbackFactory extends Factory
 {
     use BuildsHostUsers;
+
+    protected $model = DraftFeedback::class;
 
     /**
      * Define the model's default state.

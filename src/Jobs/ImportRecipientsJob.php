@@ -2,11 +2,15 @@
 
 namespace CSeidl\EmailComposer\Jobs;
 
+use Closure;
+use CSeidl\EmailComposer\Actions\Recipients\PruneStaleImportUploads;
+use CSeidl\EmailComposer\Actions\Recipients\SplitImportFile;
 use CSeidl\EmailComposer\Contracts\ImportNotifierInterface;
 use CSeidl\EmailComposer\Data\ImportResult;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\RecipientList;
-use CSeidl\EmailComposer\Support\CsvReader;
+use CSeidl\EmailComposer\Services\ConfigService;
 use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -15,8 +19,8 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Localizable;
 use Throwable;
 
 /**
@@ -24,22 +28,14 @@ use Throwable;
  * worker's timeout, imports them as a batch, and reports the totals to the
  * user through ImportNotifierInterface.
  *
- * Rows go to a part by a hash of their email, so every row for one email
- * lands in the same part in file order: the last one still wins, and no two
- * parts race to create the same recipient.
+ * @final
  */
 class ImportRecipientsJob implements ShouldQueue
 {
     use Queueable;
 
-    /** Raw JSON per part; stays under SQS's 1 MiB once serialized and encrypted. */
-    public const MAX_PART_BYTES = 256 * 1024;
-
     /** Seconds the parts' results wait in the cache for the report. */
     public const RESULT_TTL = 7 * 24 * 60 * 60;
-
-    /** Uploads older than this are left over from imports that never ran. */
-    protected const STALE_UPLOAD_SECONDS = 24 * 60 * 60;
 
     /** A retry would split and import the file again. */
     public int $tries = 1;
@@ -48,6 +44,9 @@ class ImportRecipientsJob implements ShouldQueue
 
     /** An id rather than the model, so a user deleted before the job runs does not fail it. */
     public mixed $userId;
+
+    /** The dispatching request's locale, which the notifications use. */
+    public string $locale;
 
     /**
      * @param  string  $path  the upload, on the configured storage disk
@@ -59,44 +58,91 @@ class ImportRecipientsJob implements ShouldQueue
     ) {
         $this->userId = $user->getAuthIdentifier();
         $this->importId = (string) Str::uuid();
+        $this->locale = app()->getLocale();
 
         $this->onConnection(EmailComposer::config()->queueConnection())
             ->onQueue(EmailComposer::config()->queueName());
     }
 
-    public function handle(CsvReader $reader, ImportNotifierInterface $notifier): void
-    {
-        $this->pruneStaleUploads();
+    /** @internal */
+    public function handle(
+        SplitImportFile $split,
+        PruneStaleImportUploads $pruneStaleUploads,
+        ImportNotifierInterface $notifier,
+        ConfigService $config,
+    ): void {
+        static::inLocale($this->locale, fn () => $this->import($split, $pruneStaleUploads, $notifier, $config));
+    }
 
+    /**
+     * Handle an unexpected error before the parts are dispatched.
+     *
+     * @internal
+     */
+    public function failed(Throwable $e): void
+    {
+        EmailComposer::config()->storage()->delete($this->path);
+
+        static::notifyUser($this->userId, fn (Authenticatable $user) => static::inLocale(
+            $this->locale,
+            fn () => app(ImportNotifierInterface::class)->failed($user, __('email-composer::import.notifications.stopped')),
+        ));
+    }
+
+    /**
+     * Total the parts' cached results and notify the user, if they still exist.
+     *
+     * @internal
+     */
+    public static function notifyTotals(string $importId, mixed $userId, int $parts, int $failed, string $locale): void
+    {
+        $result = ImportResult::combine(...array_map(
+            fn (int $part) => ImportResult::fromArray((array) Cache::pull(static::resultKey($importId, $part), [])),
+            range(0, $parts - 1),
+        ));
+
+        static::notifyUser($userId, fn (Authenticatable $user) => static::inLocale(
+            $locale,
+            fn () => app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts),
+        ));
+    }
+
+    /** @internal */
+    public static function resultKey(string $importId, int $part): string
+    {
+        return "email-composer:import:{$importId}:{$part}";
+    }
+
+    protected function import(
+        SplitImportFile $split,
+        PruneStaleImportUploads $pruneStaleUploads,
+        ImportNotifierInterface $notifier,
+        ConfigService $config,
+    ): void {
+        $pruneStaleUploads($this->path);
+
+        $disk = $config->storage();
         $local = tempnam(sys_get_temp_dir(), 'email-composer-import-')
             ?: throw new \RuntimeException('Cannot create a temporary file for the import.');
 
         try {
             if ($this->listId !== null && ! RecipientList::whereKey($this->listId)->exists()) {
-                throw new \DomainException('The recipient list no longer exists.');
+                throw InvalidImport::for('missing_list');
             }
 
-            $this->copyToLocal($local);
-            $parts = $this->split($reader, $local);
-        } catch (\DomainException $e) {
-            $user = static::user($this->userId);
-
-            if ($user !== null) {
-                $notifier->failed($user, $e->getMessage());
-            }
+            $this->copyToLocal($disk, $local);
+            $parts = $split($local, $config->importRowsPerPart());
+        } catch (InvalidImport $e) {
+            static::notifyUser($this->userId, fn (Authenticatable $user) => $notifier->failed($user, $e->getMessage()));
 
             return;
         } finally {
             File::delete($local);
-            $this->disk()->delete($this->path);
+            $disk->delete($this->path);
         }
 
         if ($parts === []) {
-            $user = static::user($this->userId);
-
-            if ($user !== null) {
-                $notifier->finished($user, new ImportResult, 0, 0);
-            }
+            static::notifyUser($this->userId, fn (Authenticatable $user) => $notifier->finished($user, new ImportResult, 0, 0));
 
             return;
         }
@@ -106,123 +152,24 @@ class ImportRecipientsJob implements ShouldQueue
         $importId = $this->importId;
         $userId = $this->userId;
         $count = count($parts);
+        $locale = $this->locale;
 
         Bus::batch(array_map(
-            fn (int $part) => new ImportRecipientsPartJob($importId, $part, $parts[$part], $this->listId),
+            fn (int $part) => new ImportRecipientsPartJob($importId, $part, $parts[$part], $this->listId, $locale),
             array_keys($parts),
         ))
             ->name('email-composer: import recipients')
             ->allowFailures()
-            ->when(EmailComposer::config()->queueConnection(), fn ($batch, $connection) => $batch->onConnection($connection))
-            ->onQueue(EmailComposer::config()->queueName())
-            ->finally(static fn (Batch $batch) => static::notifyTotals($importId, $userId, $count, $batch->failedJobs))
+            ->when($config->queueConnection(), fn ($batch, $connection) => $batch->onConnection($connection))
+            ->onQueue($config->queueName())
+            ->finally(static fn (Batch $batch) => static::notifyTotals($importId, $userId, $count, $batch->failedJobs, $locale))
             ->dispatch();
     }
 
-    /**
-     * Handle an unexpected error before the parts are dispatched.
-     */
-    public function failed(Throwable $e): void
+    /** CsvReader uses SplFileObject, which needs a local path. */
+    protected function copyToLocal(Filesystem $disk, string $local): void
     {
-        $this->disk()->delete($this->path);
-
-        $user = static::user($this->userId);
-
-        if ($user !== null) {
-            app(ImportNotifierInterface::class)
-                ->failed($user, 'The import stopped with an error before any rows were imported.');
-        }
-    }
-
-    /**
-     * Total the parts' cached results and notify the user, if they still exist.
-     */
-    public static function notifyTotals(string $importId, mixed $userId, int $parts, int $failed): void
-    {
-        $result = ImportResult::combine(...array_map(
-            fn (int $part) => ImportResult::fromArray((array) Cache::pull(static::resultKey($importId, $part), [])),
-            range(0, $parts - 1),
-        ));
-
-        $user = static::user($userId);
-
-        if ($user !== null) {
-            app(ImportNotifierInterface::class)->finished($user, $result, $failed, $parts);
-        }
-    }
-
-    public static function resultKey(string $importId, int $part): string
-    {
-        return "email-composer:import:{$importId}:{$part}";
-    }
-
-    /**
-     * Route the rows into parts, one JSON line per row.
-     *
-     * @return array<int, string> part number to its JSON lines
-     *
-     * @throws \DomainException when the file has no email column
-     */
-    protected function split(CsvReader $reader, string $local): array
-    {
-        $rows = $bytes = 0;
-
-        foreach ($reader->rows($local, ['email']) as $line => $cells) {
-            $rows++;
-            $bytes += strlen(json_encode([$line, $cells], JSON_THROW_ON_ERROR)) + 1;
-        }
-
-        $parts = (int) max(
-            ceil($rows / EmailComposer::config()->importRowsPerPart()),
-            ceil($bytes / self::MAX_PART_BYTES),
-        );
-
-        if ($parts === 0) {
-            return [];
-        }
-
-        $handles = [];
-
-        try {
-            foreach (range(0, $parts - 1) as $part) {
-                $handles[$part] = tmpfile() ?: throw new \RuntimeException('Cannot create a temporary file for the import.');
-            }
-
-            foreach ($reader->rows($local, ['email']) as $line => $cells) {
-                $part = isset($cells['email'])
-                    ? crc32(mb_strtolower($cells['email'])) % $parts
-                    : $line % $parts;
-
-                fwrite($handles[$part], json_encode([$line, $cells], JSON_THROW_ON_ERROR)."\n");
-            }
-
-            return array_map(function ($handle) {
-                rewind($handle);
-
-                return (string) stream_get_contents($handle);
-            }, $handles);
-        } finally {
-            array_map(fclose(...), $handles);
-        }
-    }
-
-    /** Delete uploads left behind by imports that were lost before they ran. */
-    protected function pruneStaleUploads(): void
-    {
-        $disk = $this->disk();
-        $cutoff = now()->getTimestamp() - self::STALE_UPLOAD_SECONDS;
-
-        foreach ($disk->files(EmailComposer::config()->importsPath()) as $file) {
-            if ($file !== $this->path && $disk->lastModified($file) < $cutoff) {
-                $disk->delete($file);
-            }
-        }
-    }
-
-    /** The reader uses SplFileObject, which needs a local path. */
-    protected function copyToLocal(string $local): void
-    {
-        $stream = $this->disk()->readStream($this->path)
+        $stream = $disk->readStream($this->path)
             ?? throw new \RuntimeException("Cannot read the uploaded file {$this->path}.");
 
         try {
@@ -232,16 +179,32 @@ class ImportRecipientsJob implements ShouldQueue
         }
     }
 
-    /** The importing user, unless they were deleted since. */
-    protected static function user(mixed $userId): ?Authenticatable
+    /**
+     * Call the callback with the importing user, unless they were deleted
+     * since. Static, since the batch callback holds no job.
+     *
+     * @param  Closure(Authenticatable): mixed  $callback
+     */
+    protected static function notifyUser(mixed $userId, Closure $callback): void
     {
         $user = EmailComposer::config()->userModel()::query()->whereKey($userId)->first();
 
-        return $user instanceof Authenticatable ? $user : null;
+        if ($user instanceof Authenticatable) {
+            $callback($user);
+        }
     }
 
-    protected function disk(): Filesystem
+    /**
+     * Run the callback in the importing user's locale. Static, since the
+     * batch callback holds no job, so it takes Localizable from a bare object.
+     *
+     * @param  Closure(): mixed  $callback
+     */
+    protected static function inLocale(string $locale, Closure $callback): void
     {
-        return Storage::disk(EmailComposer::config()->storageDisk());
+        (new class
+        {
+            use Localizable;
+        })->withLocale($locale, $callback);
     }
 }

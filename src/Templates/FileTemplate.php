@@ -2,6 +2,9 @@
 
 namespace CSeidl\EmailComposer\Templates;
 
+/**
+ * @final
+ */
 class FileTemplate
 {
     /** @param array<int, string> $placeholders */
@@ -11,7 +14,6 @@ class FileTemplate
         public readonly string $body,
         public readonly array $placeholders,
         public readonly ?string $css,
-        public readonly string $sourcePath,
     ) {}
 
     /** @return array<int, string> */

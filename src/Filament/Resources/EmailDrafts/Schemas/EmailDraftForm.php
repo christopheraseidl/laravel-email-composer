@@ -2,6 +2,7 @@
 
 namespace CSeidl\EmailComposer\Filament\Resources\EmailDrafts\Schemas;
 
+use CSeidl\EmailComposer\Actions\Drafts\SelectRecipients;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
@@ -19,21 +20,40 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 
+/**
+ * @internal
+ */
 class EmailDraftForm
 {
     public static function configure(Schema $schema): Schema
     {
         return $schema
             ->components([
+                TextInput::make('status')
+                    ->label(__('email-composer::drafts.fields.status'))
+                    ->readOnly()
+                    ->dehydrated(false)
+                    ->formatStateUsing(fn (?EmailDraft $record) => static::status($record)->label())
+                    ->prefixIconColor(fn (?EmailDraft $record) => static::status($record)->color())
+                    ->prefixIcon(fn (?EmailDraft $record) => match (static::status($record)) {
+                        EmailDraftStatus::Draft => Heroicon::OutlinedPencil,
+                        EmailDraftStatus::UnderReview => Heroicon::OutlinedEye,
+                        EmailDraftStatus::Approved => Heroicon::OutlinedCheckCircle,
+                        EmailDraftStatus::Sending => Heroicon::OutlinedArrowPath,
+                        EmailDraftStatus::Sent => Heroicon::OutlinedPaperAirplane,
+                        EmailDraftStatus::Failed => Heroicon::OutlinedExclamationTriangle,
+                        EmailDraftStatus::Cancelled => Heroicon::OutlinedStopCircle,
+                    }),
                 Select::make('template')
+                    ->label(__('email-composer::drafts.fields.template'))
                     ->required()
                     ->live()
                     ->dehydrated(false)
                     ->options(fn () => [
-                        'Database' => EmailTemplate::pluck('name', 'id')
+                        __('email-composer::drafts.fields.template_groups.database') => EmailTemplate::pluck('name', 'id')
                             ->mapWithKeys(fn ($name, $id) => ["db:{$id}" => $name])
                             ->all(),
-                        'Files' => EmailComposer::templates()->fileTemplates()
+                        __('email-composer::drafts.fields.template_groups.files') => EmailComposer::templates()->fileTemplates()
                             ->mapWithKeys(fn ($template, $key) => ["file:{$key}" => $template->name])
                             ->all(),
                     ])
@@ -50,8 +70,9 @@ class EmailDraftForm
                     }),
                 Hidden::make('email_template_id'),
                 Hidden::make('template_key'),
-                TextInput::make('subject'),
-                Section::make('Placeholders')
+                TextInput::make('subject')
+                    ->label(__('email-composer::drafts.fields.subject')),
+                Section::make(__('email-composer::drafts.fields.placeholders'))
                     ->schema(function (Get $get) {
                         $templateId = $get('email_template_id');
                         $template = EmailComposer::templates()->resolve(
@@ -61,7 +82,7 @@ class EmailDraftForm
 
                         if (! $template) {
                             return [
-                                Text::make('Pick a template to see its placeholders.'),
+                                Text::make(__('email-composer::drafts.helpers.pick_template')),
                             ];
                         }
 
@@ -71,6 +92,7 @@ class EmailDraftForm
                         )->all();
                     }),
                 Radio::make('audience')
+                    ->label(__('email-composer::drafts.fields.audience'))
                     ->options(collect(EmailAudience::cases())->mapWithKeys(
                         fn ($case) => [$case->value => $case->label()]
                     ))
@@ -83,7 +105,7 @@ class EmailDraftForm
                         }
                     }),
                 Select::make('recipient_list_id')
-                    ->label('Recipient list')
+                    ->label(__('email-composer::drafts.fields.recipient_list'))
                     ->relationship('recipientList', 'name')
                     ->searchable()
                     ->preload()
@@ -91,21 +113,28 @@ class EmailDraftForm
                     ->required(fn (Get $get) => static::audience($get) === EmailAudience::List)
                     ->dehydratedWhenHidden(),
                 Select::make('recipients')
+                    ->label(__('email-composer::drafts.fields.recipients'))
                     ->multiple()
                     ->relationship('recipients', 'email')
+                    ->loadStateFromRelationshipsUsing(fn (Select $component, EmailDraft $record) => $component->state(
+                        $record->audience === EmailAudience::Selected && ! $record->status->hasStartedSending()
+                            ? $record->recipients()->pluck('recipient_id')->map(fn ($id) => (string) $id)->all()
+                            : []
+                    ))
+                    // Filament's default loads every attached recipient model to find what to detach.
+                    ->saveRelationshipsUsing(fn (EmailDraft $record, ?array $state) => app(SelectRecipients::class)($record, $state ?? []))
                     ->searchable(['email', 'name'])
-                    ->visible(fn (Get $get) => static::audience($get) === EmailAudience::Selected),
-                Text::make(fn (?EmailDraft $record) => static::status($record)->label())
-                    ->color(fn (?EmailDraft $record) => static::status($record)->color())
-                    ->icon(fn (?EmailDraft $record) => match (static::status($record)) {
-                        EmailDraftStatus::Draft => Heroicon::OutlinedPencil,
-                        EmailDraftStatus::UnderReview => Heroicon::OutlinedEye,
-                        EmailDraftStatus::Approved => Heroicon::OutlinedCheckCircle,
-                        EmailDraftStatus::Sending => Heroicon::OutlinedArrowPath,
-                        EmailDraftStatus::Sent => Heroicon::OutlinedPaperAirplane,
-                    }),
+                    ->maxItems(fn () => EmailComposer::config()->maxSelectedRecipients())
+                    ->helperText(function () {
+                        $max = EmailComposer::config()->maxSelectedRecipients();
+
+                        return trans_choice('email-composer::drafts.helpers.recipients_limit', $max);
+                    })
+                    ->visible(fn (Get $get, ?EmailDraft $record) => static::audience($get) === EmailAudience::Selected
+                        && ! static::status($record)->hasStartedSending()),
             ])
-            ->disabled(fn (?EmailDraft $record) => static::status($record) !== EmailDraftStatus::Draft);
+            ->columns(1)
+            ->disabled(fn (?EmailDraft $record) => $record !== null && ! $record->canBeEdited());
     }
 
     protected static function audience(Get $get): ?EmailAudience

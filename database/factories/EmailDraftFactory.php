@@ -6,16 +6,16 @@ use CSeidl\EmailComposer\Database\Factories\Concerns\BuildsHostUsers;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\EmailTemplate;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<EmailDraft>
  */
-#[UseModel(EmailDraft::class)]
 class EmailDraftFactory extends Factory
 {
     use BuildsHostUsers;
+
+    protected $model = EmailDraft::class;
 
     /**
      * Define the model's default state.
@@ -75,6 +75,20 @@ class EmailDraftFactory extends Factory
         return $this->approved()->state(fn () => [
             'status' => EmailDraftStatus::Sent,
             'sent_at' => now()->subMinutes(30),
+        ]);
+    }
+
+    public function failed(): static
+    {
+        return $this->approved()->state(fn () => [
+            'status' => EmailDraftStatus::Failed,
+        ]);
+    }
+
+    public function cancelled(): static
+    {
+        return $this->approved()->state(fn () => [
+            'status' => EmailDraftStatus::Cancelled,
         ]);
     }
 }

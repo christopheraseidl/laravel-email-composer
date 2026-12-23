@@ -1,9 +1,15 @@
 <?php
 
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Models\DraftFeedback;
+use CSeidl\EmailComposer\Models\EmailDraft;
+use CSeidl\EmailComposer\Models\EmailTemplate;
+use CSeidl\EmailComposer\Models\Recipient;
+use CSeidl\EmailComposer\Models\RecipientList;
+use Illuminate\Support\Facades\Gate;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
+use function Filament\get_authorization_response;
 
 it('denies when no user is provided', function () {
     expect(EmailComposer::userCan(null, 'view-recipients'))->toBeFalse();
@@ -61,3 +67,16 @@ it('coerces non-boolean resolver returns to bool', function () {
     EmailComposer::resolveAbilityUsing(fn () => null);
     expect(EmailComposer::userCan($user, 'anything'))->toBeFalse();
 });
+
+it('denies without a resolver when the app guesses policy names', function (string $model, string $ability) {
+    Gate::guessPolicyNamesUsing(fn (string $model) => 'App\\Policies\\'.class_basename($model).'Policy');
+    EmailComposer::flushResolvers();
+
+    expect(get_authorization_response($ability, $model)->allowed())->toBeFalse();
+})->with([
+    DraftFeedback::class,
+    EmailDraft::class,
+    EmailTemplate::class,
+    Recipient::class,
+    RecipientList::class,
+])->with(['viewAny', 'create']);

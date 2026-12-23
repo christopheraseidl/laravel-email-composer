@@ -3,14 +3,20 @@
 namespace CSeidl\EmailComposer;
 
 use Closure;
+use CSeidl\EmailComposer\Actions\Drafts\SendDraft;
+use CSeidl\EmailComposer\Actions\Drafts\SummarizeSend;
+use CSeidl\EmailComposer\Data\SendSummary;
+use CSeidl\EmailComposer\Exceptions\InvalidDraftStatus;
+use CSeidl\EmailComposer\Exceptions\NoRecipients;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Services\ConfigService;
-use CSeidl\EmailComposer\Services\DraftDispatcher;
 use CSeidl\EmailComposer\Templates\TemplateRegistry;
-use Illuminate\Bus\Batch;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * @final
+ */
 class EmailComposer
 {
     protected static ?Closure $abilityResolver = null;
@@ -29,25 +35,33 @@ class EmailComposer
         return (bool) (static::$abilityResolver)($user, $ability, $model);
     }
 
-    /** Internal: used by tests to reset resolver state. */
+    /** @internal */
     public static function flushResolvers(): void
     {
         static::$abilityResolver = null;
     }
 
+    /** @internal */
     public static function config(): ConfigService
     {
         return app(ConfigService::class);
     }
 
+    /** @internal */
     public static function templates(): TemplateRegistry
     {
         return app(TemplateRegistry::class);
     }
 
-    /** @throws \DomainException see DraftDispatcher::dispatch() */
-    public static function send(EmailDraft $draft): Batch
+    /** @throws InvalidDraftStatus|NoRecipients see SendDraft::__invoke() */
+    public static function send(EmailDraft $draft): void
     {
-        return app(DraftDispatcher::class)->dispatch($draft);
+        app(SendDraft::class)($draft);
+    }
+
+    /** @throws NoRecipients see SummarizeSend::__invoke() */
+    public static function dryRun(EmailDraft $draft): SendSummary
+    {
+        return app(SummarizeSend::class)($draft);
     }
 }

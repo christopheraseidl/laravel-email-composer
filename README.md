@@ -2,7 +2,7 @@
 
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/christopheraseidl/laravel-email-composer.svg?style=flat-square)](https://packagist.org/packages/christopheraseidl/laravel-email-composer)
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
+[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/christopheraseidl/laravel-email-composer/pint.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/christopheraseidl/laravel-email-composer/actions?query=workflow%3APint+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/christopheraseidl/laravel-email-composer.svg?style=flat-square)](https://packagist.org/packages/christopheraseidl/laravel-email-composer)
 
 Compose translatable email drafts from templates, send them through review
@@ -11,7 +11,7 @@ recipient. Ships a Filament panel plugin for recipients, templates, drafts,
 and a global email theme.
 
 Requires PHP 8.4 and Laravel 12.4+ or 13. The Filament plugin requires
-Filament 5.10+.
+Filament 5.10+. Tested on SQLite, MySQL 8.4 and Postgres 17.
 
 ## Installation
 
@@ -22,16 +22,17 @@ php artisan email-composer:install
 
 The install command:
 
-- creates the `job_batches` migration if the table is missing, and the
-  `notifications` migration when Filament is installed,
+- creates the `job_batches` migration if the table is missing and `queue.batching.driver` is `database`,
+- creates the `notifications` migration when Filament is installed,
 - publishes the config and migrations,
 - offers to run the migrations,
-- prints the remaining setup steps.
+- asks whether the app uses Filament (`--filament` or `--no-filament` skips the question) and offers to install the plugin's dependencies, but Filament itself must already be installed and set up,
+- prints the remaining setup steps, including the [ability resolver](#authorization).
 
-To publish by hand instead:
+To publish by hand:
 
 ```bash
-php artisan make:queue-batches-table   # if job_batches does not exist
+php artisan make:queue-batches-table   # database batch driver, if job_batches is missing
 php artisan vendor:publish --tag=email-composer-config
 php artisan vendor:publish --tag=email-composer-migrations
 php artisan migrate
@@ -40,11 +41,8 @@ php artisan migrate
 Optional publish tags:
 
 - `email-composer-views`: the layout, mail footer, review and unsubscribe pages, and `templates/default.html`, which lands in the default `templates.path` ready to edit
-- `email-composer-assets`: the default theme CSS
+- `email-composer-assets`: a reference copy of the default theme CSS, which lives in the database (see [Global theme](#global-theme))
 - `email-composer-translations`: `en` and `es` strings
-
-The published CSS is a reference copy, since the theme lives in the database
-(see [Global theme](#global-theme)).
 
 ## Configuration
 
@@ -52,21 +50,31 @@ The published CSS is a reference copy, since the theme lives in the database
 
 - `locales`: locales offered for drafts and recipients (`['en', 'es']`)
 - `default_locale`: the fallback locale (`'en'`)
-- `storage.disk`: disk for approved drafts' HTML (`EMAIL_COMPOSER_DISK`, default `local`)
+- `title_case_locales`: locales whose panel titles capitalize every word; others capitalize only the first letter (`['en']`)
+- `storage.disk`: disk for approved drafts' HTML, stored as `.txt` because some providers delete `.html` files automatically (`EMAIL_COMPOSER_DISK`, default `local`)
 - `storage.path`: directory on that disk (`'email-composer'`)
-- `storage.public_disk`: disk for uploaded logos, which must serve files by URL (`EMAIL_COMPOSER_PUBLIC_DISK`, default `public`)
+- `storage.public_disk`: disk for uploaded logos, which must serve files publicly by URL. Uploads take the disk's `visibility` config, else `private` (`EMAIL_COMPOSER_PUBLIC_DISK`, default `public`)
 - `templates.path`: directory for file templates
 - `queue.connection`: queue connection for sending (`EMAIL_COMPOSER_QUEUE_CONNECTION`)
 - `queue.queue`: queue name for sending (`EMAIL_COMPOSER_QUEUE_NAME`)
+- `queue.rate_limit_per_minute`, `queue.rate_limit_per_hour`, `queue.rate_limit_per_day`, `queue.rate_limit_per_month`: see [Rate limits](#rate-limits)
+- `queue.custom_rate_limit_amount`, `queue.custom_rate_limit_seconds`: see [Rate limits](#rate-limits)
 - `bulk.chunk_size`: send jobs queued at a time (`100`)
 - `import.max_file_size`: largest CSV the panel accepts, in KB (`10240`)
 - `import.rows_per_part`: rows per queued import job (`2000`)
+- `drafts.max_selected_recipients`: most recipients a draft's Selected audience holds; larger audiences use a list (`10`)
 - `unsubscribe.link_ttl_days`: days before unsubscribe links expire (`null`, never)
 - `review.link_ttl_days`: days before review links expire (`7`)
-- `filament.navigation_group`: panel navigation group (`'Email'`, `null` for none)
+- `filament.navigation_group`: panel navigation group, as a translation key or a plain string (`'email-composer::navigation.group'`, "Email"; `null` for none)
 
 Drafts and feedback belong to the model named in
-`auth.providers.users.model`, which must be an Eloquent model.
+`auth.providers.users.model`, which must be an Eloquent model. Its key may
+be an integer, a UUID or a ULID.
+
+### Object storage
+
+- `EMAIL_COMPOSER_DISK`: a private bucket.
+- `EMAIL_COMPOSER_PUBLIC_DISK`: a bucket that serves files publicly by URL. A bucket with ACLs disabled works, because uploads follow the disk's `visibility` config: leave `visibility` unset on that disk.
 
 ## Authorization
 
@@ -81,20 +89,20 @@ EmailComposer::resolveAbilityUsing(
 );
 ```
 
-The resolver receives the authenticated user, the ability name, and the
-record being checked, or `null`. A guest is always denied.
+`$model` is the record being checked, or `null`. A guest is always denied.
 
 ### Abilities
 
 - **Recipients:** `view-recipients`, `view-recipient`, `create-recipients`, `import-recipients`, `update-recipient`, `delete-recipient`, `restore-recipient`, `force-delete-recipient`
 - **Recipient lists:** `view-recipient-lists`, `view-recipient-list`, `create-recipient-lists`, `update-recipient-list`, `delete-recipient-list`, `restore-recipient-list`, `force-delete-recipient-list`
 - **Templates:** `view-templates`, `view-template`, `create-templates`, `update-template`, `delete-template`, `restore-template`, `force-delete-template`
-- **Drafts:** `view-any-draft`, `view-draft`, `create-draft`, `update-draft`, `submit-draft`, `approve-draft`, `share-draft` (get the review link), `send-draft`, `delete-draft`, `restore-draft`, `force-delete-draft`
-- **Feedback:** `view-feedback`, `comment-on-draft`, `update-feedback`
+- **Drafts:** `view-any-draft`, `view-draft`, `create-draft`, `update-draft`, `submit-draft`, `approve-draft`, `share-draft` (get the review link), `test-draft` (send a test), `send-draft` (also cancel, resume and retry), `delete-draft`, `restore-draft`, `force-delete-draft`
+- **Feedback:** `view-feedback`, `comment-on-draft` (add feedback in the panel), `update-feedback`
 - **Theme:** `view-theme`, `update-theme`
 
 Draft status rules apply on top of the resolver. For example, only a `draft`
-can be edited, and a draft that is `sending` or `sent` cannot be deleted.
+can be edited, and a draft that is `sending`, `sent` or `failed` cannot be
+deleted.
 
 A resolver that scopes `view-draft` to the author must allow the model-less
 call, which decides whether the draft list is visible:
@@ -126,7 +134,10 @@ The plugin adds the Recipients, Recipient Lists, Email Templates, and Email
 Drafts resources and the Manage Email Theme page. It also:
 
 - registers `SpatieTranslatablePlugin` with `locales`, unless the panel already registers it,
-- sets the language switcher's locales to `locales`, unless they were configured elsewhere.
+- sets the language switcher's locales to `locales`, unless they were configured elsewhere,
+- shows navigation icons only when `filament.navigation_group` is `null`.
+
+The panel and the review and unsubscribe pages come in `en` and `es`.
 
 ## Recipient lists
 
@@ -145,13 +156,15 @@ Deleting a list or a recipient soft-deletes it and keeps its memberships.
 
 ## Importing recipients
 
-A CSV needs a header row with an `email` column. `name` and `locale` are
-optional, and other columns go into `metadata`. Files must be UTF-8 or
-Windows-1252.
-
 ```bash
 php artisan email-composer:import-recipients recipients.csv --list=Staff
 ```
+
+- The CSV needs a header row with an `email` column. `name` and `locale` are optional, and other columns go into `metadata`.
+- Files must be UTF-8 or Windows-1252.
+- Emails are stored lowercase, and rows match existing recipients by email, ignoring case.
+- An import never resubscribes or restores a recipient.
+- `--list` takes a list's name or ID and adds the imported recipients to it.
 
 The panel's Import action queues the import instead. It needs:
 
@@ -214,6 +227,10 @@ Token names use letters, digits, and underscores.
 The Manage Email Theme page edits the stylesheet and logo used by every
 email. Theme and template CSS are trusted and skip HTMLPurifier.
 
+- The default theme has light and dark modes. Apple Mail, iOS Mail, Outlook.com, and Outlook for Mac, iOS, and Android follow the reader's dark mode. Gmail and Outlook for Windows ignore it, and Gmail applies its own dark colours.
+- **Restore default CSS** replaces the theme CSS with the package default and keeps the logo.
+- Replacing or removing an uploaded logo keeps the old file, since approved drafts and sent emails link to it.
+
 ```php
 use CSeidl\EmailComposer\Models\EmailTheme;
 
@@ -223,19 +240,23 @@ EmailTheme::current()->update(['logo_url' => $url]);
 
 ## Drafts
 
-A draft moves through these statuses, each with a matching panel action:
+A draft moves through these statuses, each with a matching panel action.
+The action classes are in `CSeidl\EmailComposer\Actions\Drafts`.
 
 1. `draft`: editable
-2. `under_review`: read-only and open to review links (`$draft->submit()`)
-3. `approved`: one HTML file stored per locale (`$draft->approve($user)`)
+2. `under_review`: read-only and open to review links (`app(SubmitDraft::class)($draft)`)
+3. `approved`: one HTML file stored per locale (`app(ApproveDraft::class)($draft, $user)`)
 4. `sending`: recipient jobs queued (`EmailComposer::send($draft)`)
-5. `sent`: every recipient job has run
+5. `sent`: every recipient job has run; some deliveries may have failed
+6. `failed`: every recipient job has run, at least one delivery failed, and none was sent
+7. `cancelled`: the send was cancelled before reaching every recipient
 
-`$draft->returnToDraft()` moves an `under_review` draft back to `draft`.
+`app(ReturnDraftToDraft::class)($draft)` moves an `under_review` draft
+back to `draft`.
 
 `subject` and `placeholders` are translatable. Edit each locale with the
 locale switcher on the draft page. Missing values fall back to
-`default_locale`.
+`default_locale`, then to another locale that has one.
 
 ### Review links
 
@@ -250,7 +271,11 @@ $url = ReviewLink::for($draft);          // expires after review.link_ttl_days
 $url = ReviewLink::for($draft, 'es');    // opens in Spanish
 ```
 
-Feedback appears in the draft's Feedback tab.
+Without a locale, the page opens in the app locale when it is one of
+`locales`, otherwise in `default_locale`.
+
+Feedback appears in the draft's Feedback tab. Panel users with
+`comment-on-draft` add feedback with the draft's Add feedback action.
 
 ### Sending
 
@@ -260,8 +285,51 @@ A draft's `audience` is one of:
 - `list`: the members of `recipient_list_id`,
 - `selected`: the recipients chosen on the draft.
 
-Sending queues one job per recipient. Delivery status is stored per
-recipient on the `email_composer_draft_recipient` table.
+Sending needs a queue worker and Laravel's scheduler. The package schedules
+`email-composer:queue-sends`, which queues the sends the rate limits allow
+and marks each draft `sent` or `failed`.
+
+- **Preview** renders the last saved version of the draft in the panel, in any locale.
+- **Send test** sends the draft to up to 10 addresses. The subject starts with `[Test]`, the unsubscribe link goes nowhere, and no delivery is recorded.
+- **Send** first shows a summary: recipients per locale, unsubscribed recipients skipped, recipients already sent this draft, and missing placeholders. `EmailComposer::dryRun($draft)` returns the same as a `SendSummary`.
+- **Cancel send** stops a `sending` draft. Recipients not yet sent to are cancelled and the draft becomes `cancelled`; a job already sending finishes.
+- **Resume send** sends a `cancelled` draft to the recipients it did not reach.
+- The **Deliveries** tab lists each recipient's status, attempts, and last error. **Failures** on a row lists its failed attempts.
+- **Retry** sends a failed row again. **Retry all failed** and **Retry selected** do the same for several rows.
+
+### Rate limits
+
+- `EMAIL_COMPOSER_RATE_LIMIT`: sends per minute.
+- `EMAIL_COMPOSER_RATE_LIMIT_PER_HOUR`, `EMAIL_COMPOSER_RATE_LIMIT_PER_DAY`: sends per hour and per day.
+- `EMAIL_COMPOSER_RATE_LIMIT_PER_MONTH`: sends per rolling 30 days.
+- `EMAIL_COMPOSER_CUSTOM_RATE_LIMIT_AMOUNT` and `EMAIL_COMPOSER_CUSTOM_RATE_LIMIT_SECONDS`: sends per any window, applied only when both are set.
+- Every limit set applies at once. Unset means no limit.
+- The counts live in the cache, so all queue workers must share one cache store.
+- An app can replace the limits with `RateLimiter::for('email-composer', ...)`.
+
+### Custom sender
+
+- To send through something other than the default mailer, bind your own `EmailSenderInterface`.
+- Build the message with `ComposedEmail`, which adds the footer and the unsubscribe headers.
+
+```php
+use CSeidl\EmailComposer\Contracts\EmailSenderInterface;
+use CSeidl\EmailComposer\Mail\ComposedEmail;
+use CSeidl\EmailComposer\Models\EmailDraft;
+use CSeidl\EmailComposer\Models\Recipient;
+use Illuminate\Support\Facades\Mail;
+
+class SesSender implements EmailSenderInterface
+{
+    public function send(EmailDraft $draft, Recipient $recipient, string $locale): void
+    {
+        Mail::mailer('ses')->to($recipient->email)->send(new ComposedEmail($draft, $recipient, $locale));
+    }
+}
+
+// In a service provider's register() method:
+$this->app->bind(EmailSenderInterface::class, SesSender::class);
+```
 
 ## View in browser and unsubscribe
 
@@ -272,26 +340,21 @@ Every sent email ends with a footer that has two signed links:
   `unsubscribed_at`, and later sends skip the recipient.
 
 Each email also carries `List-Unsubscribe` and `List-Unsubscribe-Post`
-headers, so mail clients can unsubscribe in one click. The unsubscribe POST
-route is exempt from CSRF verification so those requests succeed.
+headers, so mail clients can unsubscribe in one click.
+
+To unsubscribe a recipient in code, for example from a bounce webhook:
+
+```php
+use CSeidl\EmailComposer\Actions\Recipients\UnsubscribeRecipient;
+
+app(UnsubscribeRecipient::class)($recipient);   // keeps the first unsubscribe time
+```
 
 ## Troubleshooting
 
 **Every Filament page returns 403, or the resources do not appear in the
 navigation.** No ability resolver is registered (see
 [Authorization](#authorization)).
-
-**`RecipientFactory::new()` builds the wrong model on Laravel 12.** The
-package's factories name their model with the `#[UseModel]` attribute, which
-exists only from Laravel 13. On Laravel 12, reach the factories through the
-model instead:
-
-```php
-Recipient::factory()->create();   // works on 12 and 13
-RecipientFactory::new()->create(); // Laravel 13 only
-```
-
-On Laravel 12, PHPStan also reports `UseModel` as an unknown class.
 
 **"The email has already been taken" for a recipient that is not listed.** A
 deleted recipient holds the address, so restore it from the Recipients
@@ -300,6 +363,18 @@ table's trashed filter.
 **Signed links return 403.** The link expired or was altered, or a proxy in
 front of the app changes the scheme or host it sees. Trust the proxy
 (`$middleware->trustProxies(at: '*')`) and set `APP_URL` to the public URL.
+
+**Every Filament page returns 500 on Postgres, with "operator does not exist:
+text ->> unknown".** The `notifications` table's `data` column is `text`, and
+Filament's database notifications need `json`. Add a migration whose `up()`
+runs:
+
+```php
+DB::statement('alter table notifications alter column data type json using data::json');
+```
+
+**A draft stays `sending`.** The scheduler is not running (see
+[Sending](#sending)).
 
 ## Testing
 
@@ -319,8 +394,9 @@ Once per clone:
 - To send mail, fill in the `MAIL_*` keys.
 
 ```bash
-composer run serve                # builds, then serves http://127.0.0.1:8000/admin
-vendor/bin/testbench queue:work   # second terminal, sends mail and runs imports
+composer run serve                  # builds, then serves http://127.0.0.1:8000/admin
+vendor/bin/testbench queue:work     # second terminal, sends mail and runs imports
+vendor/bin/testbench schedule:work  # third terminal, queues the rest of each send and marks it sent or failed
 ```
 
 - Log in as `test@example.com` / `password`.
@@ -333,6 +409,13 @@ After a change:
 - **`composer install`, `update` or `dump-autoload`:** run `composer run build`. These delete the Workbench database and uploaded files.
 - **`workbench/.env`:** run `vendor/bin/testbench package:sync-skeleton`, then restart the server and `queue:work`.
 - **`testbench.yaml.dist` or a local `testbench.yaml`:** restart the server and `queue:work`.
+
+## Versioning
+
+- The package follows semantic versioning.
+- Classes and methods marked `@internal` are not covered and may change in any release.
+- Constructors of classes in `Actions\` are not covered. Create actions with `app()`.
+- Extending a class marked `@final` is not covered.
 
 ## Changelog
 

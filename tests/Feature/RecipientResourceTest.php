@@ -74,6 +74,17 @@ it('stores the selected locale code', function () {
     expect(Recipient::firstWhere('email', 'lector@example.com')->locale)->toBe('es');
 });
 
+it('refuses an email that differs from an existing one only in case', function () {
+    Recipient::factory()->create(['email' => 'ada@example.com']);
+
+    livewire(CreateRecipient::class)
+        ->fillForm(['name' => 'Ada', 'email' => 'Ada@Example.com'])
+        ->call('create')
+        ->assertHasFormErrors(['email' => 'unique']);
+
+    expect(Recipient::count())->toBe(1);
+});
+
 it('round-trips metadata as key-value pairs', function () {
     $recipient = Recipient::factory()->create(['locale' => null, 'metadata' => null]);
 

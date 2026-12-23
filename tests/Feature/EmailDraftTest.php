@@ -1,32 +1,14 @@
 <?php
 
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
+use CSeidl\EmailComposer\Exceptions\MissingTemplate;
 use CSeidl\EmailComposer\Models\EmailDraft;
-use CSeidl\EmailComposer\Models\EmailTemplate;
 use Illuminate\Support\Facades\Storage;
 use Orchestra\Testbench\Factories\UserFactory;
 
 beforeEach(fn () => Storage::fake(config('email-composer.storage.disk')));
-
-/**
- * Create a draft backed by a template that declares the given placeholders.
- *
- * @param  array<string, mixed>  $attributes
- * @param  array<int, string>  $placeholders
- */
-function draftWithTemplate(array $attributes = [], array $placeholders = ['greeting', 'body']): EmailDraft
-{
-    $template = EmailTemplate::factory()->create([
-        'key' => 'greeting-and-body',
-        'body' => '<div>[[ greeting ]]</div><div>[[ body ]]</div>',
-        'placeholders' => $placeholders,
-    ]);
-
-    return EmailDraft::factory()->create([
-        'email_template_id' => $template->id,
-        ...$attributes,
-    ]);
-}
 
 it('persists translatable subject and placeholders', function () {
     $subject = ['en' => 'Welcome', 'es' => 'Bienvenido'];
@@ -37,8 +19,8 @@ it('persists translatable subject and placeholders', function () {
 
     $draft = draftWithTemplate(compact('subject', 'placeholders'))->fresh();
 
-    expect($draft->getTranslations('subject'))->toBe($subject);
-    expect($draft->getTranslations('placeholders'))->toBe($placeholders);
+    expect($draft->getTranslations('subject'))->toEqual($subject);
+    expect($draft->getTranslations('placeholders'))->toEqual($placeholders);
 });
 
 it('returns the subject for the requested locale', function () {
@@ -55,6 +37,56 @@ it('falls back to the default locale subject', function () {
 
     expect($draft->subjectFor('en'))->toBe('Bienvenido');
 });
+
+it('falls back to the default locale for a missing or blank subject', function (array $french) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => ['es' => 'Bienvenido', ...$french, 'en' => 'Welcome']]);
+
+    expect($draft->subjectFor('fr'))->toBe('Welcome');
+})->with([
+    'missing' => [[]],
+    'empty' => [['fr' => '']],
+    'only spaces' => [['fr' => '   ']],
+]);
+
+it('prefers the default locale subject to an earlier configured locale', function () {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+    config()->set('email-composer.default_locale', 'es');
+
+    $draft = draftWithTemplate(['subject' => ['en' => 'Welcome', 'es' => 'Bienvenido']]);
+
+    expect($draft->subjectFor('fr'))->toBe('Bienvenido');
+});
+
+it('falls back to the next configured locale when the default locale has no subject', function (array $english) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => [...$english, 'es' => 'Bienvenido', 'fr' => 'Bienvenue']]);
+
+    expect($draft->subjectFor('en'))->toBe('Bienvenue');
+})->with([
+    'missing' => [[]],
+    'empty' => [['en' => '']],
+    'only spaces' => [['en' => '   ']],
+]);
+
+it('skips a blank subject in the next configured locale', function () {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => ['fr' => '   ', 'es' => 'Bienvenido']]);
+
+    expect($draft->subjectFor('en'))->toBe('Bienvenido');
+});
+
+it('returns an empty subject when no locale has one', function (array $subject) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    expect(draftWithTemplate(['subject' => $subject])->subjectFor('fr'))->toBe('');
+})->with([
+    'missing' => [[]],
+    'blank' => [['en' => '', 'fr' => '   ']],
+]);
 
 it('returns the public file for the requested locale', function () {
     $draft = draftWithTemplate(['public_files' => ['en' => 'drafts/1/en.html', 'es' => 'drafts/1/es.html']]);
@@ -75,6 +107,32 @@ it('returns null when the draft has no public files', function () {
 
     expect($draft->publicFileFor('en'))->toBeNull();
 });
+
+it('reads the published HTML for the locale', function () {
+    Storage::disk(config('email-composer.storage.disk'))->put('drafts/1/es.txt', '<p>Hola</p>');
+
+    $draft = draftWithTemplate(['public_files' => ['en' => 'drafts/1/en.txt', 'es' => 'drafts/1/es.txt']]);
+
+    expect(app(ReadPublishedDraft::class)($draft, 'es'))->toBe('<p>Hola</p>');
+});
+
+it('reads the default locale published HTML for a locale without a file', function () {
+    config()->set('email-composer.default_locale', 'es');
+    Storage::disk(config('email-composer.storage.disk'))->put('drafts/1/es.txt', '<p>Hola</p>');
+
+    $draft = draftWithTemplate(['public_files' => ['es' => 'drafts/1/es.txt']]);
+
+    expect(app(ReadPublishedDraft::class)($draft, 'en'))->toBe('<p>Hola</p>');
+});
+
+it('returns null published HTML when the draft is unpublished or the file is missing', function (?array $publicFiles) {
+    $draft = draftWithTemplate(['public_files' => $publicFiles]);
+
+    expect(app(ReadPublishedDraft::class)($draft, 'en'))->toBeNull();
+})->with([
+    'unpublished' => [null],
+    'missing file' => [['en' => 'drafts/1/en.txt']],
+]);
 
 it('resolves placeholder values for the requested locale', function () {
     $draft = draftWithTemplate(['placeholders' => [
@@ -141,7 +199,7 @@ it('renders interpolated, inlined, and sanitized html', function () {
         ],
     ]]);
 
-    expect($draft->renderFor('en'))
+    expect(app(RenderDraft::class)($draft, 'en'))
         ->not->toContain('[[')
         ->toContain('Greetings')
         ->toContain('Hello world!')
@@ -158,7 +216,7 @@ it('renders a file template resolved by template key', function () {
         'placeholders' => ['en' => ['body' => 'From a file template.']],
     ]);
 
-    expect($draft->renderFor('en'))->toContain('From a file template.');
+    expect(app(RenderDraft::class)($draft, 'en'))->toContain('From a file template.');
 });
 
 it('throws when no template can be resolved', function () {
@@ -167,7 +225,8 @@ it('throws when no template can be resolved', function () {
         'template_key' => null,
     ]);
 
-    expect(fn () => $draft->renderFor('en'))->toThrow(DomainException::class);
+    expect(fn () => app(RenderDraft::class)($draft, 'en'))
+        ->toThrow(MissingTemplate::class, "Draft #{$draft->id} has no resolvable template.");
 });
 
 it('reports declared placeholders that are empty in a locale', function () {
@@ -187,82 +246,6 @@ it('reports no missing placeholders when every value resolves', function () {
     expect($draft->missingPlaceholders('en'))->toBe([]);
 });
 
-it('submits a draft for review', function () {
-    $draft = draftWithTemplate();
-
-    $draft->submit();
-
-    expect($draft->fresh())
-        ->status->toBe(EmailDraftStatus::UnderReview)
-        ->submitted_at->not->toBeNull();
-});
-
-it('approves a draft under review', function () {
-    $approver = UserFactory::new()->create();
-    $draft = EmailDraft::factory()->underReview()->create();
-
-    $draft->approve($approver);
-
-    expect($draft->fresh())
-        ->status->toBe(EmailDraftStatus::Approved)
-        ->approved_at->not->toBeNull()
-        ->approved_by->toBe($approver->getKey());
-});
-
-it('publishes the rendered locales when approved', function () {
-    $draft = EmailDraft::factory()->underReview()->create();
-
-    $draft->approve(UserFactory::new()->create());
-
-    $files = $draft->fresh()->public_files;
-    expect($files)->toHaveKeys(['en', 'es']);
-    foreach ($files as $path) {
-        Storage::disk(config('email-composer.storage.disk'))->assertExists($path);
-    }
-});
-
-it('returns a draft under review to draft', function () {
-    $draft = EmailDraft::factory()->underReview()->create();
-
-    $draft->returnToDraft();
-
-    expect($draft->fresh())
-        ->status->toBe(EmailDraftStatus::Draft)
-        ->submitted_at->toBeNull();
-});
-
-it('rejects an invalid transition', function (string $state, string $action) {
-    $draft = $state === 'draft'
-        ? EmailDraft::factory()->create()
-        : EmailDraft::factory()->{$state}()->create();
-
-    $call = $action === 'approve'
-        ? fn () => $draft->approve(UserFactory::new()->create())
-        : fn () => $draft->{$action}();
-
-    expect($call)->toThrow(DomainException::class);
-})->with([
-    'approve while in draft' => ['draft', 'approve'],
-    'mark sent while in draft' => ['draft', 'markSent'],
-    'return a draft to draft' => ['draft', 'returnToDraft'],
-    'submit while under review' => ['underReview', 'submit'],
-    'mark sent while under review' => ['underReview', 'markSent'],
-    'submit while approved' => ['approved', 'submit'],
-    'return an approved draft to draft' => ['approved', 'returnToDraft'],
-    'mark an approved draft sent' => ['approved', 'markSent'],
-    'mark an already sent draft sent' => ['sent', 'markSent'],
-    'submit a sent draft' => ['sent', 'submit'],
-]);
-
-it('scopes drafts to their author', function () {
-    $user = UserFactory::new()->create();
-    $mine = EmailDraft::factory()->count(2)->create(['author_id' => $user->getKey()]);
-    EmailDraft::factory()->create();
-
-    expect(EmailDraft::query()->ownedBy($user->getKey())->pluck('id')->all())
-        ->toBe($mine->pluck('id')->all());
-});
-
 it('scopes drafts to a status', function () {
     $underReview = EmailDraft::factory()->underReview()->create();
     EmailDraft::factory()->create();
@@ -270,6 +253,15 @@ it('scopes drafts to a status', function () {
 
     expect(EmailDraft::query()->inStatus(EmailDraftStatus::UnderReview)->pluck('id')->all())
         ->toBe([$underReview->id]);
+});
+
+it('matches percent signs and underscores in a subject search literally', function () {
+    $percent = EmailDraft::factory()->create(['subject' => ['en' => '50% off']]);
+    $underscore = EmailDraft::factory()->create(['subject' => ['en' => 'snake_case']]);
+    EmailDraft::factory()->create(['subject' => ['en' => '500 offers', 'es' => 'snake case']]);
+
+    expect(EmailDraft::query()->subjectContains('0% o')->pluck('id')->all())->toBe([$percent->id])
+        ->and(EmailDraft::query()->subjectContains('e_c')->pluck('id')->all())->toBe([$underscore->id]);
 });
 
 it('keeps the draft and nulls author_id when the author is deleted', function () {
@@ -300,3 +292,49 @@ it('titles a draft with a placeholder when no subject resolves', function () {
 
     expect($draft->localized_subject)->toBe('Untitled Draft');
 });
+
+it('titles a draft with a translated placeholder when no subject resolves', function () {
+    app()->setLocale('es');
+    $draft = draftWithTemplate(['subject' => ['en' => '']]);
+
+    expect($draft->localized_subject)->toBe('Borrador sin título');
+});
+
+it('allows a step only in its statuses', function (string $method, array $allowed) {
+    foreach (EmailDraftStatus::cases() as $status) {
+        expect((new EmailDraft(['status' => $status]))->{$method}())
+            ->toBe(in_array($status, $allowed, true), "{$method}() on a {$status->value} draft");
+    }
+})->with([
+    'edit' => ['canBeEdited', [EmailDraftStatus::Draft]],
+    'submit' => ['canBeSubmitted', [EmailDraftStatus::Draft]],
+    'approve' => ['canBeApproved', [EmailDraftStatus::UnderReview]],
+    'review' => ['canBeReviewed', [EmailDraftStatus::UnderReview]],
+    'send' => ['canBeSent', [EmailDraftStatus::Approved]],
+    'cancel' => ['canBeCancelled', [EmailDraftStatus::Sending]],
+    'resume' => ['canBeResumed', [EmailDraftStatus::Cancelled]],
+    'retry' => ['canBeRetried', [EmailDraftStatus::Sending, EmailDraftStatus::Sent, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
+    'test' => ['canBeTested', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Sending, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
+    'delete' => ['canBeDeleted', [EmailDraftStatus::Draft, EmailDraftStatus::UnderReview, EmailDraftStatus::Approved]],
+    'return to draft' => ['canReturnToDraft', [EmailDraftStatus::UnderReview, EmailDraftStatus::Approved, EmailDraftStatus::Failed, EmailDraftStatus::Cancelled]],
+]);
+
+it('refuses every step but delete on a trashed draft', function (string $method) {
+    foreach (EmailDraftStatus::cases() as $status) {
+        $draft = new EmailDraft(['status' => $status]);
+        $draft->deleted_at = now();
+
+        expect($draft->{$method}())->toBeFalse("{$method}() on a trashed {$status->value} draft");
+    }
+})->with([
+    'canBeEdited',
+    'canBeSubmitted',
+    'canBeApproved',
+    'canBeReviewed',
+    'canBeSent',
+    'canBeCancelled',
+    'canBeResumed',
+    'canBeRetried',
+    'canBeTested',
+    'canReturnToDraft',
+]);

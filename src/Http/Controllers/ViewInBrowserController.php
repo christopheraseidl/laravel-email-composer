@@ -2,29 +2,37 @@
 
 namespace CSeidl\EmailComposer\Http\Controllers;
 
-use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Models\EmailDraft;
+use CSeidl\EmailComposer\Services\ConfigService;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Storage;
 
+/**
+ * @internal
+ */
 class ViewInBrowserController
 {
+    public function __construct(
+        protected ConfigService $config,
+        protected ReadPublishedDraft $readPublishedDraft,
+        protected RenderDraft $renderDraft,
+    ) {}
+
     /**
      * Show the published draft HTML.
      */
     public function show(EmailDraft $draft, string $locale): Response
     {
-        $path = $draft->publicFileFor($locale);
+        abort_if($draft->publicFileFor($locale) === null, 404);
 
-        abort_if($path === null, 404);
+        $html = ($this->readPublishedDraft)($draft, $locale)
+            ?? rescue(fn () => ($this->renderDraft)($draft, $this->config->localeOrDefault($locale)), null, false);
 
-        $disk = Storage::disk(EmailComposer::config()->storageDisk());
-        abort_unless($disk->exists($path), 404);
+        abort_if($html === null, 404);
 
-        return response($disk->get($path), 200, [
+        return response($html, 200, [
             'Content-Type' => 'text/html; charset=UTF-8',
-            'X-Content-Type-Options' => 'nosniff',
-            'X-Robots-Tag' => 'noindex',
             'Content-Security-Policy' => "script-src 'none'",
         ]);
     }

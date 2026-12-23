@@ -8,15 +8,11 @@ enum EmailDeliveryStatus: string
     case Sent = 'sent';
     case Failed = 'failed';
     case Skipped = 'skipped';
+    case Cancelled = 'cancelled';
 
     public function label(): string
     {
-        return match ($this) {
-            self::Pending => 'Pending',
-            self::Sent => 'Sent',
-            self::Failed => 'Failed',
-            self::Skipped => 'Skipped',
-        };
+        return __('email-composer::drafts.delivery_status.'.$this->value);
     }
 
     public function color(): string
@@ -24,8 +20,19 @@ enum EmailDeliveryStatus: string
         return match ($this) {
             self::Pending => 'gray',
             self::Sent => 'success',
-            self::Failed => 'error',
+            self::Failed => 'danger',
             self::Skipped => 'info',
+            self::Cancelled => 'gray',
         };
+    }
+
+    /**
+     * The statuses of a recipient the send did not reach.
+     *
+     * @return list<self>
+     */
+    public static function unreached(): array
+    {
+        return [self::Cancelled, self::Failed];
     }
 }

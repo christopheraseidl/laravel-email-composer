@@ -37,14 +37,26 @@ class TestCase extends Orchestra
             fn (string $modelName) => 'CSeidl\\EmailComposer\\Database\\Factories\\'.class_basename($modelName).'Factory'
         );
 
+        $migrations = array_map(
+            fn (string $migration) => include __DIR__."/../database/migrations/{$migration}.php.stub",
+            EmailComposerServiceProvider::MIGRATIONS,
+        );
+
+        // Testbench rolls back users, which these tables reference.
+        $this->beforeApplicationDestroyed(function () use ($migrations) {
+            foreach (array_reverse($migrations) as $migration) {
+                $migration->down();
+            }
+        });
+
         $this->loadLaravelMigrations();
         $this->loadMigrationsFrom(default_migration_path('notifications'));
 
-        foreach (EmailComposerServiceProvider::MIGRATIONS as $migration) {
-            (include __DIR__."/../database/migrations/{$migration}.php.stub")->up();
+        foreach ($migrations as $migration) {
+            $migration->up();
         }
 
-        // Tests that check denial flush this or register a narrower resolver.
+        // Allows every ability. To test denial, flush this or register a narrower resolver.
         EmailComposer::resolveAbilityUsing(fn () => true);
 
         $this->actingAs(User::factory()->create());
@@ -71,23 +83,48 @@ class TestCase extends Orchestra
         ];
     }
 
-    public function getEnvironmentSetUp($app)
+    protected function getEnvironmentSetUp($app)
     {
         $dir = sys_get_temp_dir().'/email-composer-tests-'.(getenv('TEST_TOKEN') ?: '0');
         $app->useDatabasePath($dir);
         $app->useConfigPath($dir.'/config');
+        config()->set('view.compiled', $dir.'/views');
         config()->set('database.default', 'testing');
-        config()->set('database.connections.testing', [
-            'driver' => 'sqlite',
-            'database' => ':memory:',
-            'prefix' => '',
-            'foreign_key_constraints' => true,
-        ]);
+        config()->set('database.connections.testing', $this->databaseConnection());
         config()->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
         config()->set('auth.providers.users.model', User::class);
         config()->set('email-composer.locales', ['en', 'es']);
         config()->set('email-composer.storage.disk', 'local');
         config()->set('queue.default', 'sync');
         config()->set('queue.batching.database', 'testing');
+    }
+
+    /**
+     * In-memory SQLite, or the server named by EMAIL_COMPOSER_TEST_DB with one
+     * database per parallel worker.
+     *
+     * @return array<string, mixed>
+     */
+    protected function databaseConnection(): array
+    {
+        $driver = getenv('EMAIL_COMPOSER_TEST_DB') ?: 'sqlite';
+
+        if ($driver === 'sqlite') {
+            return [
+                'driver' => 'sqlite',
+                'database' => ':memory:',
+                'prefix' => '',
+                'foreign_key_constraints' => true,
+            ];
+        }
+
+        return [
+            'driver' => $driver,
+            'host' => getenv('EMAIL_COMPOSER_TEST_DB_HOST') ?: '127.0.0.1',
+            'database' => 'test_'.(getenv('TEST_TOKEN') ?: '1'),
+            'username' => 'root',
+            'password' => 'root',
+            'prefix' => '',
+        ];
     }
 }

@@ -3,15 +3,15 @@
 namespace CSeidl\EmailComposer\Database\Factories;
 
 use CSeidl\EmailComposer\Models\RecipientList;
-use Illuminate\Database\Eloquent\Factories\Attributes\UseModel;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
  * @extends Factory<RecipientList>
  */
-#[UseModel(RecipientList::class)]
 class RecipientListFactory extends Factory
 {
+    protected $model = RecipientList::class;
+
     /**
      * Define the model's default state.
      *

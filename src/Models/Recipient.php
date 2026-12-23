@@ -6,6 +6,7 @@ use CSeidl\EmailComposer\Database\Factories\RecipientFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -25,6 +26,8 @@ use Illuminate\Support\Carbon;
  *
  * @method static \Illuminate\Database\Eloquent\Builder<static> subscribed()
  * @method static \Illuminate\Database\Eloquent\Builder<static> unsubscribed()
+ *
+ * @final
  */
 #[UseFactory(RecipientFactory::class)]
 class Recipient extends Model
@@ -44,16 +47,23 @@ class Recipient extends Model
     /** Set by forTestSend(); never stored. */
     protected bool $test = false;
 
-    /**
-     * An unsaved recipient for a test send. Mail to it carries no
-     * unsubscribe link and a "[Test] " subject prefix.
-     */
+    /** An unsaved recipient for a test send. */
     public static function forTestSend(string $email, string $locale): self
     {
         $recipient = new self(['name' => $email, 'email' => $email, 'locale' => $locale]);
         $recipient->test = true;
 
         return $recipient;
+    }
+
+    /**
+     * The stored form of an email: trimmed and lowercase.
+     *
+     * @internal
+     */
+    public static function normalizeEmail(string $email): string
+    {
+        return mb_strtolower(trim($email));
     }
 
     public function isTest(): bool
@@ -68,14 +78,10 @@ class Recipient extends Model
             ->withTimestamps();
     }
 
-    /**
-     * Mark the recipient as unsubscribed, keeping the first unsubscribe time.
-     */
-    public function unsubscribe(): void
+    /** @return Attribute<string, string> */
+    protected function email(): Attribute
     {
-        if ($this->unsubscribed_at === null) {
-            $this->update(['unsubscribed_at' => now()]);
-        }
+        return Attribute::make(set: fn (string $value) => self::normalizeEmail($value));
     }
 
     /**
@@ -86,7 +92,7 @@ class Recipient extends Model
     #[Scope]
     protected function subscribed(Builder $query): void
     {
-        $query->whereNull('unsubscribed_at');
+        $query->whereNull($query->qualifyColumn('unsubscribed_at'));
     }
 
     /**
@@ -97,6 +103,6 @@ class Recipient extends Model
     #[Scope]
     protected function unsubscribed(Builder $query): void
     {
-        $query->whereNotNull('unsubscribed_at');
+        $query->whereNotNull($query->qualifyColumn('unsubscribed_at'));
     }
 }

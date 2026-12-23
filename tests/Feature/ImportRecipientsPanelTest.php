@@ -2,6 +2,7 @@
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Filament\Resources\Recipients\Pages\ListRecipients;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsJob;
 use CSeidl\EmailComposer\Jobs\ImportRecipientsPartJob;
@@ -21,8 +22,6 @@ use function Pest\Livewire\livewire;
 
 beforeEach(fn () => Storage::fake('local'));
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 function csvUpload(string $contents): File
 {
     return UploadedFile::fake()->createWithContent('recipients.csv', $contents);
@@ -37,12 +36,6 @@ function importNotification(): array
 function storedImports(): array
 {
     return Storage::disk('local')->allFiles(EmailComposer::config()->importsPath());
-}
-
-/** Run every queued job on the database queue, the way a worker would. */
-function workDatabaseQueue(bool $once = false): void
-{
-    test()->artisan('queue:work', ['connection' => 'database', $once ? '--once' : '--stop-when-empty' => true]);
 }
 
 it('hides the import action without the import-recipients ability', function () {
@@ -144,6 +137,15 @@ it('notifies the user when the list was deleted before the job ran', function ()
         ->and(Storage::disk('local')->exists('upload.csv'))->toBeFalse();
 });
 
+it('refuses a part whose list was deleted', function () {
+    $list = RecipientList::factory()->create();
+    $job = new ImportRecipientsPartJob('import', 0, '', $list->id);
+    $list->forceDelete();
+
+    expect(fn () => $job->handle(app(ImportRecipients::class)))
+        ->toThrow(InvalidImport::class, 'The recipient list no longer exists.');
+});
+
 it('notifies the user and deletes the upload when splitting throws', function () {
     $this->mock(CsvReader::class)->shouldReceive('rows')->andThrow(new RuntimeException('Disk failed'));
     Storage::disk('local')->put('upload.csv', "email\nada@example.com\n");
@@ -165,7 +167,7 @@ it('keeps every row for one email in the same part, so the last row still wins',
 
     dispatch_sync(new ImportRecipientsJob(auth()->user(), 'upload.csv'));
 
-    expect(Recipient::firstWhere('email', 'ADA@example.com')->name)->toBe('Last')
+    expect(Recipient::firstWhere('email', 'ada@example.com')->name)->toBe('Last')
         ->and(Recipient::count())->toBe(2)
         ->and(importNotification())->toMatchArray([
             'title' => 'Recipients imported',

@@ -7,10 +7,7 @@ use CSeidl\EmailComposer\Database\Factories\EmailDraftFactory;
 use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Enums\EmailAudience;
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
-use CSeidl\EmailComposer\Services\DraftPublisher;
 use CSeidl\EmailComposer\Templates\FileTemplate;
-use CSeidl\EmailComposer\Templates\TemplateRenderer;
-use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +22,7 @@ use Illuminate\Support\Facades\URL;
 use Spatie\Translatable\HasTranslations;
 
 /**
- * @property int|null $author_id
+ * @property int|string|null $author_id
  * @property int|null $email_template_id
  * @property string|null $template_key
  * @property array<string, string> $subject
@@ -36,11 +33,15 @@ use Spatie\Translatable\HasTranslations;
  * @property array<string, string>|null $public_files
  * @property Carbon|null $submitted_at
  * @property Carbon|null $approved_at
- * @property int|null $approved_by
+ * @property int|string|null $approved_by
  * @property Carbon|null $sent_at
  * @property-read EmailTemplate|null $template
  * @property-read RecipientList|null $recipientList
+ * @property-read Collection<int, Delivery> $deliveries
  * @property-read Collection<int, DraftFeedback> $feedback
+ * @property-read Collection<int, SendFailure> $sendFailures
+ *
+ * @final
  */
 #[UseFactory(EmailDraftFactory::class)]
 class EmailDraft extends Model
@@ -70,6 +71,7 @@ class EmailDraft extends Model
     ];
 
     protected $attributes = [
+        'status' => 'draft',
         'audience' => 'selected',
     ];
 
@@ -110,8 +112,14 @@ class EmailDraft extends Model
     public function recipients(): BelongsToMany
     {
         return $this->belongsToMany(Recipient::class, 'email_composer_draft_recipient')
-            ->withPivot(['delivery_status', 'locale', 'sent_at', 'error', 'attempts'])
+            ->withPivot(['delivery_status', 'locale', 'sent_at', 'error', 'attempts', 'queued_at'])
             ->withTimestamps();
+    }
+
+    /** @return HasMany<Delivery, $this> */
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(Delivery::class, 'email_draft_id');
     }
 
     /** @return BelongsTo<RecipientList, $this> */
@@ -124,6 +132,12 @@ class EmailDraft extends Model
     public function feedback(): HasMany
     {
         return $this->hasMany(DraftFeedback::class, 'email_draft_id');
+    }
+
+    /** @return HasMany<SendFailure, $this> */
+    public function sendFailures(): HasMany
+    {
+        return $this->hasMany(SendFailure::class, 'email_draft_id');
     }
 
     public function resolveTemplate(): EmailTemplate|FileTemplate|null
@@ -154,13 +168,22 @@ class EmailDraft extends Model
         return $this->audienceQuery()?->exists() ?? false;
     }
 
+    /**
+     * The first subject that is not blank: the given locale's, then the default locale's,
+     * then that of each configured locale in order. Empty when there is none.
+     */
     public function subjectFor(string $locale): string
     {
-        $fallback = EmailComposer::config()->defaultLocale();
+        $config = EmailComposer::config();
+        $subjects = $this->getTranslations('subject');
 
-        return $this->getTranslation('subject', $locale, true)
-            ?: $this->getTranslation('subject', $fallback, true)
-            ?: '';
+        foreach ([$locale, $config->defaultLocale(), ...$config->locales()] as $candidate) {
+            if (filled($subjects[$candidate] ?? null)) {
+                return $subjects[$candidate];
+            }
+        }
+
+        return '';
     }
 
     /**
@@ -174,11 +197,23 @@ class EmailDraft extends Model
     }
 
     /**
+     * The locale a recipient is sent in: their preferred one when the draft
+     * was published in it, otherwise the default.
+     */
+    public function deliveryLocaleFor(?string $preferred): string
+    {
+        $default = EmailComposer::config()->defaultLocale();
+        $preferred ??= $default;
+
+        return isset($this->public_files[$preferred]) ? $preferred : $default;
+    }
+
+    /**
      * Get the localized subject for the current application locale.
      */
     public function getLocalizedSubjectAttribute(): string
     {
-        return $this->subjectFor(app()->getLocale()) ?: 'Untitled Draft';
+        return $this->subjectFor(app()->getLocale()) ?: __('email-composer::drafts.untitled');
     }
 
     /** @return array<string, string> placeholder name => value for locale (with fallback) */
@@ -197,29 +232,6 @@ class EmailDraft extends Model
         }
 
         return $out;
-    }
-
-    /** @param array<string, array<string, string>> $perLocale */
-    protected function firstNotEmpty(array $perLocale, string $name): ?string
-    {
-        foreach ($perLocale as $values) {
-            if (! empty($values[$name])) {
-                return $values[$name];
-            }
-        }
-
-        return null;
-    }
-
-    public function renderFor(string $locale): string
-    {
-        $template = $this->resolveTemplate();
-
-        if (! $template) {
-            throw new \DomainException("Draft #{$this->id} has no resolvable template.");
-        }
-
-        return app(TemplateRenderer::class)->render($template, $this->placeholderValues($locale), $locale);
     }
 
     /**
@@ -242,64 +254,103 @@ class EmailDraft extends Model
         ]);
     }
 
-    public function submit(): void
+    /**
+     * Reloads the draft and locks its row until the transaction ends. Every action that changes
+     * the status should take it first, so none acts on a status another request has since changed.
+     */
+    public function refreshForUpdate(): static
     {
-        $this->assertStatus(EmailDraftStatus::Draft, 'submit');
-        $this->update([
-            'status' => EmailDraftStatus::UnderReview,
-            'submitted_at' => now(),
-        ]);
+        $locked = $this->newQueryWithoutScopes()->whereKey($this->getKey())->lockForUpdate()->firstOrFail();
+        $this->setRawAttributes($locked->getAttributes(), true);
+
+        return $this;
     }
 
-    public function approve(Authenticatable $approver): void
+    /**
+     * Whether a sent draft is sending again to recipients it did not reach. Only MarkDraftSent sets
+     * sent_at, and a sent draft never sends to its whole audience again.
+     */
+    public function isRetryingSent(): bool
     {
-        $this->assertStatus(EmailDraftStatus::UnderReview, 'approve');
+        return $this->status === EmailDraftStatus::Sending && $this->sent_at !== null;
+    }
 
-        if (! $this->resolveTemplate()) {
-            throw new \DomainException("Draft #{$this->id} has no resolvable template.");
+    // Excludes the statuses that cannot return rather than listing the ones
+    // that can, so statuses added later are returnable by default.
+    public function canReturnToDraft(): bool
+    {
+        return ! $this->trashed() && ! in_array($this->status, [
+            EmailDraftStatus::Draft,
+            EmailDraftStatus::Sending,
+            EmailDraftStatus::Sent,
+        ], true);
+    }
+
+    public function canBeEdited(): bool
+    {
+        return $this->isLive(EmailDraftStatus::Draft);
+    }
+
+    public function canBeSubmitted(): bool
+    {
+        return $this->isLive(EmailDraftStatus::Draft);
+    }
+
+    public function canBeApproved(): bool
+    {
+        return $this->isLive(EmailDraftStatus::UnderReview);
+    }
+
+    public function canBeReviewed(): bool
+    {
+        return $this->isLive(EmailDraftStatus::UnderReview);
+    }
+
+    public function canBeSent(): bool
+    {
+        return $this->isLive(EmailDraftStatus::Approved);
+    }
+
+    public function canBeCancelled(): bool
+    {
+        return $this->isLive(EmailDraftStatus::Sending);
+    }
+
+    public function canBeResumed(): bool
+    {
+        return $this->isLive(EmailDraftStatus::Cancelled);
+    }
+
+    public function canBeRetried(): bool
+    {
+        return ! $this->trashed() && $this->status->hasStartedSending();
+    }
+
+    public function canBeTested(): bool
+    {
+        return ! $this->trashed() && $this->status !== EmailDraftStatus::Sent;
+    }
+
+    public function canBeDeleted(): bool
+    {
+        return ! $this->status->hasStartedSending();
+    }
+
+    /** @param array<string, array<string, string>> $perLocale */
+    protected function firstNotEmpty(array $perLocale, string $name): ?string
+    {
+        foreach ($perLocale as $values) {
+            if (! empty($values[$name])) {
+                return $values[$name];
+            }
         }
 
-        $this->update([
-            'status' => EmailDraftStatus::Approved,
-            'approved_at' => now(),
-            'approved_by' => $approver->getAuthIdentifier(),
-        ]);
-
-        app(DraftPublisher::class)->publish($this->refresh());
+        return null;
     }
 
-    public function markSent(): void
+    protected function isLive(EmailDraftStatus $status): bool
     {
-        $this->assertStatus(EmailDraftStatus::Sending, 'mark as sent');
-        $this->update([
-            'status' => EmailDraftStatus::Sent,
-            'sent_at' => now(),
-        ]);
-    }
-
-    public function returnToDraft(): void
-    {
-        $this->assertStatus(EmailDraftStatus::UnderReview, 'return to draft');
-        $this->update([
-            'status' => EmailDraftStatus::Draft,
-            'submitted_at' => null,
-        ]);
-    }
-
-    protected function assertStatus(EmailDraftStatus $expected, string $action): void
-    {
-        if ($this->status !== $expected) {
-            throw new \DomainException(
-                "Cannot {$action} draft #{$this->id}: status is '{$this->status->value}', expected '{$expected->value}'."
-            );
-        }
-    }
-
-    /** @param Builder<self> $query */
-    #[Scope]
-    protected function ownedBy(Builder $query, int $userId): void
-    {
-        $query->where('author_id', $userId);
+        return ! $this->trashed() && $this->status === $status;
     }
 
     /** @param Builder<self> $query */
@@ -307,5 +358,36 @@ class EmailDraft extends Model
     protected function inStatus(Builder $query, EmailDraftStatus $status): void
     {
         $query->where('status', $status->value);
+    }
+
+    /**
+     * Drafts whose subject contains the search in any configured locale, ignoring case.
+     * `lower()` runs on both sides because MySQL compares JSON values with a binary
+     * collation. The JSON path is passed as a query parameter, not written into the SQL,
+     * because PHPStan accepts raw SQL only as a fixed string.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function subjectContains(Builder $query, string $search): void
+    {
+        $config = EmailComposer::config();
+        $locales = array_unique([...$config->locales(), $config->defaultLocale()]);
+        $driver = $this->getConnection()->getDriverName();
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+
+        $sql = match ($driver) {
+            'pgsql' => "lower(subject ->> ?::text) like lower(?) escape '!'",
+            'sqlite' => "lower(json_extract(subject, ?)) like lower(?) escape '!'",
+            default => "lower(json_unquote(json_extract(subject, ?))) like lower(?) escape '!'",
+        };
+
+        $query->where(function (Builder $query) use ($locales, $driver, $pattern, $sql): void {
+            foreach ($locales as $locale) {
+                $path = $driver === 'pgsql' ? $locale : "$.\"{$locale}\"";
+
+                $query->orWhereRaw($sql, [$path, $pattern]);
+            }
+        });
     }
 }

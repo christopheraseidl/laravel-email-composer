@@ -2,7 +2,8 @@
 
 namespace CSeidl\EmailComposer\Mail;
 
-use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Actions\Drafts\ReadPublishedDraft;
+use CSeidl\EmailComposer\Actions\Drafts\RenderDraft;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Unsubscribe\UnsubscribeLink;
@@ -10,11 +11,19 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Mail\Mailables\Headers;
-use Illuminate\Support\Facades\Storage;
 
+/**
+ * @final
+ */
 class ComposedEmail extends Mailable
 {
+    /** Where the layout wants the footer. */
+    public const FOOTER_MARKER = '<!-- email-composer:footer -->';
+
     protected string $unsubscribeUrl;
+
+    /** Mailable::$locale is typed string|null; this mail always has one. */
+    protected string $draftLocale;
 
     public function __construct(
         public EmailDraft $draft,
@@ -22,25 +31,33 @@ class ComposedEmail extends Mailable
         string $locale,
     ) {
         $this->locale($locale);
+        $this->draftLocale = $locale;
         // A test recipient is not stored, so it has nothing to unsubscribe.
         $this->unsubscribeUrl = $recipient->isTest() ? '#' : UnsubscribeLink::for($recipient);
     }
 
     public function envelope(): Envelope
     {
-        $subject = $this->draft->subjectFor($this->locale);
+        $subject = $this->draft->subjectFor($this->draftLocale);
 
         return new Envelope(subject: $this->recipient->isTest() ? "[Test] {$subject}" : $subject);
     }
 
     public function content(): Content
     {
-        $disk = Storage::disk(EmailComposer::config()->storageDisk());
-        $path = $this->draft->publicFileFor($this->locale);
-        $body = ($path && $disk->exists($path) ? $disk->get($path) : null)
-            ?? $this->draft->renderFor($this->locale);
+        $body = app(ReadPublishedDraft::class)($this->draft, $this->draftLocale)
+            ?? app(RenderDraft::class)($this->draft, $this->draftLocale);
+        $viewInBrowserUrl = $this->draft->viewInBrowserUrl($this->draftLocale);
 
-        return new Content(htmlString: $this->appendFooter($body));
+        $text = (new HtmlToText)->convert($body)."\n\n"
+            .__('email-composer::mail.view_in_browser', [], $this->draftLocale).": {$viewInBrowserUrl}\n"
+            .__('email-composer::mail.unsubscribe', [], $this->draftLocale).": {$this->unsubscribeUrl}";
+
+        return new Content(
+            htmlString: $this->appendFooter($body, $viewInBrowserUrl),
+            text: 'email-composer::mail.text',
+            with: ['text' => $text],
+        );
     }
 
     public function headers(): Headers
@@ -55,13 +72,17 @@ class ComposedEmail extends Mailable
         ]);
     }
 
-    protected function appendFooter(string $html): string
+    protected function appendFooter(string $html, string $viewInBrowserUrl): string
     {
         $footer = view('email-composer::mail.footer', [
             'recipient' => $this->recipient,
             'unsubscribeUrl' => $this->unsubscribeUrl,
-            'viewInBrowserUrl' => $this->draft->viewInBrowserUrl($this->locale),
+            'viewInBrowserUrl' => $viewInBrowserUrl,
         ])->render();
+
+        if (str_contains($html, self::FOOTER_MARKER)) {
+            return str_replace(self::FOOTER_MARKER, $footer, $html);
+        }
 
         // str_ireplace returns the input unchanged when there is no </body>.
         if (stripos($html, '</body>') === false) {

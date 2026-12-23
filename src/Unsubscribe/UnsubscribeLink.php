@@ -6,6 +6,9 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\Recipient;
 use Illuminate\Support\Facades\URL;
 
+/**
+ * @internal
+ */
 class UnsubscribeLink
 {
     public static function for(Recipient $recipient): string
@@ -17,6 +20,6 @@ class UnsubscribeLink
             return URL::signedRoute('email-composer.unsubscribe.show', $parameters);
         }
 
-        return URL::temporarySignedRoute('email-composer.unsubscribe.show', now()->addDays((int) $ttl), $parameters);
+        return URL::temporarySignedRoute('email-composer.unsubscribe.show', now()->addDays($ttl), $parameters);
     }
 }

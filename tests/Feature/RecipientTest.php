@@ -19,6 +19,16 @@ it('persists name, email, locale, and metadata', function () {
         ->metadata->toBe(['department' => 'literature']);
 });
 
+it('stores the email trimmed and lowercase', function () {
+    $recipient = Recipient::create(['name' => 'Ada', 'email' => ' Ada@Example.COM ']);
+
+    expect($recipient->fresh()->email)->toBe('ada@example.com');
+
+    $recipient->update(['email' => 'Ada.Lovelace@Example.com']);
+
+    expect($recipient->fresh()->email)->toBe('ada.lovelace@example.com');
+});
+
 it('enforces unique email', function () {
     Recipient::create(['name' => 'A', 'email' => 'dup@example.com']);
 

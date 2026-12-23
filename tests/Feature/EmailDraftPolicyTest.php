@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\EmailDraft;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 /**
  * Grant the given abilities to everyone.
  *
@@ -32,14 +30,6 @@ function grantAbilitiesToAuthor(array $abilities): void
         fn ($user, $ability, $model) => in_array($ability, $abilities, true)
             && (! $model instanceof EmailDraft || $model->author_id === $user->getKey())
     );
-}
-
-/** Build a draft in the given factory state. */
-function draftInState(string $state, array $attributes = []): EmailDraft
-{
-    return $state === 'draft'
-        ? EmailDraft::factory()->create($attributes)
-        : EmailDraft::factory()->{$state}()->create($attributes);
 }
 
 it('lets the author update a draft and denies everyone else', function () {
@@ -71,7 +61,7 @@ it('denies updating a draft that has left draft status', function (string $state
     $draft = draftInState($state, ['author_id' => $author->getKey()]);
 
     expect($author->can('update', $draft))->toBeFalse();
-})->with(['underReview', 'approved', 'sending', 'sent']);
+})->with(['underReview', 'approved', 'sending', 'sent', 'cancelled']);
 
 it('denies deleting a sending or sent draft but allows deleting an approved one', function () {
     grantAbilitiesToAuthor(['delete-draft']);
@@ -127,32 +117,58 @@ it('allows viewAny from either draft-viewing ability', function (string $ability
     expect(UserFactory::new()->create()->can('viewAny', EmailDraft::class))->toBeTrue();
 })->with(['view-any-draft', 'view-draft']);
 
-it('gates a transition action on the draft status', function (string $action, string $ability, string $allowedState) {
+it('gates a transition action on the draft status', function (string $action, string $ability, array $allowedStates) {
     grantAbilities([$ability]);
 
     $user = UserFactory::new()->create();
 
-    foreach (['draft', 'underReview', 'approved', 'sending', 'sent'] as $state) {
-        expect($user->can($action, draftInState($state)))->toBe($state === $allowedState);
+    foreach (['draft', 'underReview', 'approved', 'sending', 'sent', 'cancelled'] as $state) {
+        expect($user->can($action, draftInState($state)))->toBe(in_array($state, $allowedStates, true));
     }
+})->with([
+    'submit' => ['submit', 'submit-draft', ['draft']],
+    'approve' => ['approve', 'approve-draft', ['underReview']],
+    'share' => ['share', 'share-draft', ['underReview']],
+    'send' => ['send', 'send-draft', ['approved']],
+    'cancel' => ['cancel', 'send-draft', ['sending']],
+    'retry' => ['retry', 'send-draft', ['sending', 'sent', 'cancelled']],
+    'resume' => ['resume', 'send-draft', ['cancelled']],
+]);
+
+it('denies a step without its ability', function (string $action, string $ability, string $state) {
+    EmailComposer::resolveAbilityUsing(fn ($user, $granted) => $granted !== $ability);
+
+    expect(UserFactory::new()->create()->can($action, draftInState($state)))->toBeFalse();
 })->with([
     'submit' => ['submit', 'submit-draft', 'draft'],
     'approve' => ['approve', 'approve-draft', 'underReview'],
     'share' => ['share', 'share-draft', 'underReview'],
     'send' => ['send', 'send-draft', 'approved'],
+    'cancel' => ['cancel', 'send-draft', 'sending'],
+    'force delete' => ['forceDelete', 'force-delete-draft', 'draft'],
 ]);
+
+it('denies deleting or force deleting a cancelled draft', function (string $action, string $ability) {
+    grantAbilities([$ability]);
+
+    expect(UserFactory::new()->create()->can($action, draftInState('cancelled')))->toBeFalse();
+})->with([
+    'delete' => ['delete', 'delete-draft'],
+    'force delete' => ['forceDelete', 'force-delete-draft'],
+]);
+
+it('allows returning a draft to draft in any status but draft, sending or sent', function (string $state) {
+    grantAbilities(['approve-draft']);
+
+    expect(UserFactory::new()->create()->can('returnToDraft', draftInState($state)))
+        ->toBe(! in_array($state, ['draft', 'sending', 'sent'], true));
+})->with(['draft', 'underReview', 'approved', 'sending', 'sent', 'cancelled']);
 
 it('allows sending a test of a draft in any status but sent', function (string $state) {
     grantAbilities(['test-draft']);
 
     expect(UserFactory::new()->create()->can('sendTest', draftInState($state)))->toBe($state !== 'sent');
 })->with(['draft', 'underReview', 'approved', 'sending', 'sent']);
-
-it('denies sending a test without the test-draft ability', function () {
-    grantAbilities(['view-any-draft', 'send-draft']);
-
-    expect(UserFactory::new()->create()->can('sendTest', draftInState('draft')))->toBeFalse();
-});
 
 it('forwards the draft to the resolver for per-model abilities', function () {
     $captured = [];
@@ -164,13 +180,16 @@ it('forwards the draft to the resolver for per-model abilities', function () {
 
     $user = UserFactory::new()->create();
     $draft = EmailDraft::factory()->create();
+    $underReview = EmailDraft::factory()->underReview()->create();
+    $approved = EmailDraft::factory()->approved()->create();
 
     $user->can('update', $draft);
     $user->can('delete', $draft);
     $user->can('submit', $draft);
-    $user->can('approve', $draft);
-    $user->can('share', $draft);
-    $user->can('send', $draft);
+    $user->can('approve', $underReview);
+    $user->can('returnToDraft', $underReview);
+    $user->can('share', $underReview);
+    $user->can('send', $approved);
     $user->can('sendTest', $draft);
     $user->can('restore', $draft);
     $user->can('forceDelete', $draft);
@@ -178,10 +197,31 @@ it('forwards the draft to the resolver for per-model abilities', function () {
     expect($captured['update-draft'])->toBe($draft);
     expect($captured['delete-draft'])->toBe($draft);
     expect($captured['submit-draft'])->toBe($draft);
-    expect($captured['approve-draft'])->toBe($draft);
-    expect($captured['share-draft'])->toBe($draft);
-    expect($captured['send-draft'])->toBe($draft);
+    expect($captured['approve-draft'])->toBe($underReview);
+    expect($captured['share-draft'])->toBe($underReview);
+    expect($captured['send-draft'])->toBe($approved);
     expect($captured['test-draft'])->toBe($draft);
     expect($captured['restore-draft'])->toBe($draft);
     expect($captured['force-delete-draft'])->toBe($draft);
+});
+
+it('checks the bulk abilities without a model', function () {
+    $captured = [];
+    EmailComposer::resolveAbilityUsing(function ($user, $ability, $model) use (&$captured) {
+        $captured[$ability] = $model;
+
+        return true;
+    });
+
+    $user = UserFactory::new()->create();
+
+    expect($user->can('deleteAny', EmailDraft::class))->toBeTrue();
+    expect($user->can('restoreAny', EmailDraft::class))->toBeTrue();
+    expect($user->can('forceDeleteAny', EmailDraft::class))->toBeTrue();
+
+    expect($captured)->toBe([
+        'delete-draft' => null,
+        'restore-draft' => null,
+        'force-delete-draft' => null,
+    ]);
 });

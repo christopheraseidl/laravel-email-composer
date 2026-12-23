@@ -2,25 +2,7 @@
 
 use CSeidl\EmailComposer\Enums\EmailDraftStatus;
 use CSeidl\EmailComposer\Models\DraftFeedback;
-use CSeidl\EmailComposer\Models\EmailDraft;
-use CSeidl\EmailComposer\Models\EmailTemplate;
 use CSeidl\EmailComposer\Review\ReviewLink;
-
-/** @param  array<string, mixed>  $attributes */
-function reviewableDraft(array $attributes = []): EmailDraft
-{
-    $template = EmailTemplate::factory()->create([
-        'body' => '<div>[[ greeting ]]</div>',
-        'placeholders' => ['greeting'],
-    ]);
-
-    return EmailDraft::factory()->underReview()->create([
-        'email_template_id' => $template->id,
-        'subject' => ['en' => 'Spring update', 'es' => 'Novedades de primavera'],
-        'placeholders' => ['en' => ['greeting' => 'Hello there'], 'es' => ['greeting' => 'Hola a todos']],
-        ...$attributes,
-    ]);
-}
 
 function feedbackInput(): array
 {
@@ -37,6 +19,40 @@ it('shows the rendered draft in the default locale', function () {
         ->assertSee('Spring update')
         ->assertSee('Hello there')
         ->assertDontSee('Hola a todos');
+});
+
+it('returns not found when the draft template is deleted', function () {
+    $draft = reviewableDraft();
+    $draft->template->delete();
+
+    $this->get(ReviewLink::for($draft))->assertNotFound();
+});
+
+it('shows the app locale when the link has none', function () {
+    app()->setLocale('es');
+
+    $this->get(ReviewLink::for(reviewableDraft()))
+        ->assertOk()
+        ->assertSee('<html lang="es">', false)
+        ->assertSee('Hola a todos');
+});
+
+it('prefers the link locale over the app locale', function () {
+    app()->setLocale('es');
+
+    $this->get(ReviewLink::for(reviewableDraft(), 'en'))
+        ->assertOk()
+        ->assertSee('Hello there')
+        ->assertDontSee('Hola a todos');
+});
+
+it('falls back to default_locale when the app locale is not configured', function () {
+    config()->set('email-composer.default_locale', 'es');
+    app()->setLocale('fr');
+
+    $this->get(ReviewLink::for(reviewableDraft()))
+        ->assertOk()
+        ->assertSee('Hola a todos');
 });
 
 it('sends hardening headers without a content security policy', function () {
@@ -110,6 +126,15 @@ it('stores feedback from the reviewer and redirects back with a message', functi
         ->resolved->toBeFalse();
 });
 
+it('thanks the reviewer in the link locale', function () {
+    $esLink = ReviewLink::for(reviewableDraft(), 'es');
+
+    $this->followingRedirects()
+        ->post($esLink, feedbackInput())
+        ->assertOk()
+        ->assertSee('Gracias, sus comentarios se han enviado.');
+});
+
 it('throttles feedback to 10 posts a minute', function () {
     $link = ReviewLink::for(reviewableDraft());
 
@@ -132,6 +157,18 @@ it('rejects feedback without a name, a valid email, or a comment', function () {
     expect(DraftFeedback::count())->toBe(0);
 });
 
+it('names fields by their labels in validation errors', function () {
+    $this->post(ReviewLink::for(reviewableDraft()), [
+        'reviewer_name' => '',
+        'reviewer_email' => 'not-an-email',
+        'comment' => '',
+    ])->assertSessionHasErrors([
+        'reviewer_name' => 'The name field is required.',
+        'reviewer_email' => 'The email field must be a valid email address.',
+        'comment' => 'The comment field is required.',
+    ]);
+});
+
 it('refuses posting through a tampered link', function () {
     $this->post(ReviewLink::for(reviewableDraft()).'x', feedbackInput())->assertForbidden();
 
@@ -146,3 +183,11 @@ it('refuses a draft that is not under review', function (EmailDraftStatus $statu
 
     expect(DraftFeedback::count())->toBe(0);
 })->with([EmailDraftStatus::Draft, EmailDraftStatus::Approved, EmailDraftStatus::Sent]);
+
+it('refuses a draft that is not under review before validating input', function () {
+    $link = ReviewLink::for(reviewableDraft(['status' => EmailDraftStatus::Approved]));
+
+    $this->post($link, [])->assertNotFound();
+
+    expect(DraftFeedback::count())->toBe(0);
+});

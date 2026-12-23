@@ -4,8 +4,6 @@ use CSeidl\EmailComposer\EmailComposer;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use Orchestra\Testbench\Factories\UserFactory;
 
-afterEach(fn () => EmailComposer::flushResolvers());
-
 it('grants view but not update with a partial resolver', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, $ability) => in_array($ability, [
         'view-theme',

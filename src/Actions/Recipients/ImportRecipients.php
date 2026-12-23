@@ -15,6 +15,8 @@ use Illuminate\Validation\Rule;
  * Creates or updates recipients from CSV rows, matched by email
  * case-insensitively. Columns other than email, name and locale are merged
  * into metadata. Never resubscribes or restores a recipient.
+ *
+ * @internal
  */
 class ImportRecipients
 {
@@ -54,7 +56,7 @@ class ImportRecipients
 
     /**
      * @param  array<int, array<string, string>>  $rows  line number to cells by column
-     * @param  array<string, true>  $seen  lowercased emails written by earlier chunks; this chunk's are added
+     * @param  array<string, true>  $seen  normalized emails written by earlier chunks; this chunk's are added
      */
     protected function importChunk(array $rows, ?RecipientList $list, array &$seen): ImportResult
     {
@@ -63,7 +65,7 @@ class ImportRecipients
         $unique = [];
 
         foreach ($valid as [$attributes, $cells]) {
-            $key = mb_strtolower((string) $attributes['email']);
+            $key = Recipient::normalizeEmail((string) $attributes['email']);
 
             // The last row for an email wins; the one it replaces is skipped.
             if (isset($unique[$key])) {
@@ -93,18 +95,18 @@ class ImportRecipients
 
                 if ($recipient === null) {
                     $writes[] = [
-                        'email' => $attributes['email'],
+                        'email' => $key,
                         'name' => $attributes['name'] ?? $attributes['email'],
                         'locale' => $attributes['locale'],
                         'metadata' => $metadata === [] ? null : json_encode($metadata, JSON_THROW_ON_ERROR),
                     ];
-                    $new[] = $attributes['email'];
+                    $new[] = $key;
                     $created++;
                 } elseif ($recipient->trashed()) {
                     $skipped++;
                 } else {
                     $write = [
-                        'email' => $recipient->email,
+                        'email' => $key,
                         'name' => $attributes['name'] ?? $recipient->name,
                         'locale' => $attributes['locale'] ?? $recipient->locale,
                         'metadata' => $metadata === []
@@ -121,7 +123,8 @@ class ImportRecipients
                 }
             }
 
-            // Upsert skips model casts and events, hence the encoded metadata.
+            // Upsert skips model attributes, casts and events, hence the normalized
+            // email and encoded metadata.
             Recipient::query()->upsert($writes, ['email'], ['name', 'locale', 'metadata']);
 
             if ($list !== null) {
@@ -190,21 +193,13 @@ class ImportRecipients
     }
 
     /**
-     * Recipients, deleted ones included, keyed by lowercased email.
+     * Recipients, deleted ones included, keyed by email.
      *
-     * @param  array<int, string>  $keys  lowercased emails
+     * @param  array<int, string>  $keys  normalized emails
      * @return Collection<string, Recipient>
      */
     protected function matches(array $keys): Collection
     {
-        $query = Recipient::withTrashed();
-
-        // Postgres and SQLite compare case-sensitively, so they match on
-        // lower(email), which the migration indexes for them.
-        in_array($query->getModel()->getConnection()->getDriverName(), ['pgsql', 'sqlite'], true)
-            ? $query->whereIn(DB::raw('lower(email)'), $keys)
-            : $query->whereIn('email', $keys);
-
-        return $query->get()->keyBy(fn (Recipient $recipient) => mb_strtolower($recipient->email));
+        return Recipient::withTrashed()->whereIn('email', $keys)->get()->keyBy('email');
     }
 }

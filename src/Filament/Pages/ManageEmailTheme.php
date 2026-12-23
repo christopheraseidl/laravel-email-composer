@@ -2,22 +2,40 @@
 
 namespace CSeidl\EmailComposer\Filament\Pages;
 
+use BackedEnum;
+use CSeidl\EmailComposer\Actions\Theme\UpdateTheme;
 use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
 use CSeidl\EmailComposer\Models\EmailTheme;
 use Filament\Actions\Action;
-use Filament\Facades\Filament;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use Illuminate\Support\Facades\Storage;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Facades\Gate;
 
-/** @property-read Schema $content */
+/**
+ * @property-read Schema $form
+ *
+ * @internal
+ */
 class ManageEmailTheme extends Page
 {
+    use HasEmailComposerNavigation;
+
+    protected const FIELDS = ['css', 'logo_url', 'logo_path', 'logo_alt'];
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSwatch;
+
+    protected static ?int $navigationSort = 5;
+
     /** @var array<string, mixed>|null */
     public ?array $data = [];
 
@@ -26,39 +44,52 @@ class ManageEmailTheme extends Page
     public function mount(): void
     {
         $this->record = EmailTheme::current();
-        $this->content->fill($this->record->only(['css', 'logo_url', 'logo_path', 'logo_alt']));
+        $this->form->fill($this->record->only(self::FIELDS));
     }
 
-    // Renders into the default page view's {{ $this->content }}, so no blade file is needed.
     public function content(Schema $schema): Schema
     {
-        $readOnly = ! EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record);
+        return $schema
+            ->components([
+                Form::make([EmbeddedSchema::make('form')])
+                    ->id('form')
+                    ->livewireSubmitHandler('save')
+                    ->footer([
+                        Actions::make([
+                            Action::make('save')->label(__('email-composer::theme.actions.save'))->submit('save')->keyBindings(['mod+s']),
+                        ])->key('form-actions'),
+                    ]),
+            ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        $readOnly = ! $this->canUpdate();
 
         return $schema
             ->components([
-                // One logo source at a time: each field hides while the other is filled.
                 TextInput::make('logo_url')
-                    ->label('Logo URL')
+                    ->label(__('email-composer::theme.fields.logo_url'))
                     ->url()
-                    ->helperText('An absolute URL. Email clients cannot load relative paths. Clear it to upload a file instead.')
+                    ->helperText(__('email-composer::theme.helpers.logo_url'))
                     ->live(onBlur: true)
                     ->hidden(fn (Get $get): bool => filled($get('logo_path')))
                     ->disabled($readOnly),
                 FileUpload::make('logo_path')
-                    ->label('Logo upload')
+                    ->label(__('email-composer::theme.fields.logo_path'))
                     ->image()
                     ->disk(EmailComposer::config()->publicDisk())
                     ->directory(EmailComposer::config()->storagePath().'/logos')
-                    ->visibility('public')
-                    ->helperText('Remove the upload to enter a URL instead.')
+                    ->visibility(EmailComposer::config()->publicDiskVisibility())
+                    ->helperText(__('email-composer::theme.helpers.logo_path'))
                     ->live()
                     ->hidden(fn (Get $get): bool => filled($get('logo_url')))
                     ->disabled($readOnly),
                 TextInput::make('logo_alt')
-                    ->label('Logo alt text')
+                    ->label(__('email-composer::theme.fields.logo_alt'))
                     ->disabled($readOnly),
                 Textarea::make('css')
-                    ->label('CSS')
+                    ->label(__('email-composer::theme.fields.css'))
                     ->required()
                     ->autosize()
                     ->rows(20)
@@ -71,40 +102,57 @@ class ManageEmailTheme extends Page
 
     public function save(): void
     {
-        abort_unless(
-            EmailComposer::userCan(Filament::auth()->user(), 'update-theme', $this->record),
-            403,
-        );
+        abort_unless($this->canUpdate(), 403);
 
-        // Hidden fields are left out of the state, so the unused logo source is cleared.
-        $state = [...$this->content->getState()];
+        $state = $this->form->getState();
         $state['logo_url'] ??= null;
         $state['logo_path'] ??= null;
 
-        $previousPath = $this->record->logo_path;
-        $this->record->update($state);
+        app(UpdateTheme::class)($this->record, $state);
 
-        if ($previousPath && $previousPath !== $this->record->logo_path) {
-            Storage::disk(EmailComposer::config()->publicDisk())->delete($previousPath);
-        }
-
-        Notification::make()->success()->title('Saved')->send();
+        Notification::make()->success()->title(__('email-composer::theme.notifications.saved'))->send();
     }
 
-    public static function getNavigationGroup(): ?string
+    public function getTitle(): string
     {
-        return EmailComposer::config()->navigationGroup();
+        return __('email-composer::theme.title');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('email-composer::theme.navigation_label');
     }
 
     public static function canAccess(): bool
     {
-        return EmailComposer::userCan(Filament::auth()->user(), 'view-theme', EmailTheme::current());
+        return Gate::allows('view', EmailTheme::current());
     }
 
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('save')->label('Save')->submit('save'),
+            Action::make('save')
+                ->label(__('email-composer::theme.actions.save'))
+                ->authorize(fn (): bool => $this->canUpdate())
+                ->action(fn () => $this->save()),
+            Action::make('restoreDefault')
+                ->label(__('email-composer::theme.actions.restore_default'))
+                ->color('gray')
+                ->requiresConfirmation()
+                ->modalHeading(__('email-composer::theme.restore_default.heading'))
+                ->modalDescription(__('email-composer::theme.restore_default.description'))
+                ->authorize(fn (): bool => $this->canUpdate())
+                ->action(function (): void {
+                    app(UpdateTheme::class)($this->record, ['css' => EmailTheme::defaultCss()]);
+                    $this->form->fill($this->record->only(self::FIELDS));
+
+                    Notification::make()->success()->title(__('email-composer::theme.notifications.default_restored'))->send();
+                }),
         ];
+    }
+
+    protected function canUpdate(): bool
+    {
+        return Gate::allows('update', $this->record);
     }
 }

@@ -3,6 +3,7 @@
 namespace CSeidl\EmailComposer\Jobs;
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\RecipientList;
 use Generator;
 use Illuminate\Bus\Batchable;
@@ -10,14 +11,18 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Traits\Localizable;
 
 /**
- * Imports one part split off by ImportRecipientsJob and caches its counts
- * for the batch's report. Encrypted, since the rows hold email addresses.
+ * Imports one part of a CSV and caches its counts. Encrypted, since the rows
+ * hold email addresses.
+ *
+ * @internal
  */
 class ImportRecipientsPartJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Batchable;
+    use Localizable;
     use Queueable;
 
     /** A retry would import the part again and misreport the counts. */
@@ -31,6 +36,7 @@ class ImportRecipientsPartJob implements ShouldBeEncrypted, ShouldQueue
         public int $part,
         public string $rows,
         public ?int $listId = null,
+        public ?string $locale = null,
     ) {}
 
     public function handle(ImportRecipients $import): void
@@ -39,14 +45,17 @@ class ImportRecipientsPartJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
-        $list = $this->listId === null ? null : (RecipientList::find($this->listId)
-            ?? throw new \DomainException('The recipient list no longer exists.'));
+        // Rejection reasons are cached as text, so they take the importing user's locale.
+        $this->withLocale($this->locale ?? app()->getLocale(), function () use ($import) {
+            $list = $this->listId === null ? null : (RecipientList::find($this->listId)
+                ?? throw InvalidImport::for('missing_list'));
 
-        Cache::put(
-            ImportRecipientsJob::resultKey($this->importId, $this->part),
-            $import($this->rows(), $list)->toArray(),
-            ImportRecipientsJob::RESULT_TTL,
-        );
+            Cache::put(
+                ImportRecipientsJob::resultKey($this->importId, $this->part),
+                $import($this->rows(), $list)->toArray(),
+                ImportRecipientsJob::RESULT_TTL,
+            );
+        });
     }
 
     /** @return Generator<int, array<string, string>> line number to cells by column */

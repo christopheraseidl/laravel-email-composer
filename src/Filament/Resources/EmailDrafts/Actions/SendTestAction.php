@@ -12,46 +12,40 @@ use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Facades\Gate;
 
+/**
+ * @internal
+ */
 class SendTestAction
 {
     use HasLocaleSelect;
 
-    /** Shared by the drafts table and the edit page header. */
     public static function make(): Action
     {
         return Action::make('sendTest')
-            ->label('Send test')
+            ->label(__('email-composer::drafts.actions.send_test'))
             ->icon(Heroicon::OutlinedBeaker)
             ->color('gray')
             ->authorize(fn (EmailDraft $record) => Gate::allows('sendTest', $record))
             ->schema([
                 TagsInput::make('emails')
-                    ->label('Send to')
-                    ->placeholder('Add an email address')
+                    ->label(__('email-composer::drafts.fields.send_to'))
+                    ->placeholder(__('email-composer::drafts.placeholders.send_to'))
                     ->default(fn () => array_filter([auth()->user()?->email])),
                 static::localeSelect(),
             ])
-            ->modalSubmitActionLabel('Send')
+            ->modalSubmitActionLabel(__('email-composer::drafts.actions.send'))
             ->action(function (EmailDraft $record, array $data) {
                 $emails = $data['emails'] ?? [];
 
-                try {
-                    app(SendTestEmail::class)($record, $emails, EmailComposer::config()->localeOrDefault($data['locale'] ?? null));
-                } catch (\DomainException $e) {
-                    Notification::make()
-                        ->danger()
-                        ->title('Test email not sent')
-                        ->body($e->getMessage())
-                        ->send();
-
-                    return;
-                }
-
-                Notification::make()
-                    ->success()
-                    ->title('Test email sent')
-                    ->body('Sent to '.implode(', ', $emails).'.')
-                    ->send();
+                NotifiesDomainErrors::run(
+                    fn () => app(SendTestEmail::class)($record, $emails, EmailComposer::config()->localeOrDefault($data['locale'] ?? null)),
+                    __('email-composer::drafts.notifications.test_not_sent'),
+                    fn () => Notification::make()
+                        ->success()
+                        ->title(__('email-composer::drafts.notifications.test_sent'))
+                        ->body(__('email-composer::drafts.notifications.test_sent_body', ['emails' => implode(', ', $emails)]))
+                        ->send(),
+                );
             });
     }
 }

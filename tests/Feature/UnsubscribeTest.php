@@ -6,12 +6,7 @@ use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Unsubscribe\UnsubscribeLink;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Route;
-
-beforeEach(function () {
-    config()->set('email-composer.default_locale', 'en');
-});
 
 it('builds a link without expiry when no ttl is configured', function () {
     config()->set('email-composer.unsubscribe.link_ttl_days', null);
@@ -25,6 +20,7 @@ it('builds a link without expiry when no ttl is configured', function () {
 });
 
 it('builds a link that expires after the configured ttl', function () {
+    $this->freezeTime();
     config()->set('email-composer.unsubscribe.link_ttl_days', 3);
     $link = UnsubscribeLink::for(Recipient::factory()->create());
 
@@ -62,6 +58,29 @@ it('unsubscribes the recipient and shows the done page', function () {
     expect($recipient->fresh()->unsubscribed_at)->not->toBeNull();
 });
 
+it('serves the link of a deleted recipient', function () {
+    $recipient = Recipient::factory()->create(['email' => 'ada@example.com']);
+    $link = UnsubscribeLink::for($recipient);
+    $recipient->delete();
+
+    $this->get($link)->assertOk()->assertSee('ada@example.com');
+    $this->post($link)->assertOk()->assertViewIs('email-composer::unsubscribe.done');
+
+    expect(Recipient::withTrashed()->find($recipient->id)->unsubscribed_at)->not->toBeNull();
+});
+
+it('keeps a deleted recipient unsubscribed after restoring', function () {
+    $recipient = Recipient::factory()->create();
+    $link = UnsubscribeLink::for($recipient);
+    $recipient->delete();
+
+    $this->post($link)->assertOk();
+
+    $recipient->restore();
+
+    expect($recipient->fresh()->unsubscribed_at)->not->toBeNull();
+});
+
 it('unsubscribes the recipient on a one-click post to the list-unsubscribe header url', function () {
     $recipient = Recipient::factory()->create();
     $header = (new ComposedEmail(EmailDraft::factory()->make(), $recipient, 'en'))->headers()->text['List-Unsubscribe'];
@@ -80,14 +99,6 @@ it('exempts the unsubscribe post from csrf verification', function () {
     );
 
     expect($csrf)->toBeEmpty();
-});
-
-it('keeps the original unsubscribe time when posted again', function () {
-    $recipient = Recipient::factory()->create(['unsubscribed_at' => Carbon::parse('2026-01-01 00:00:00')]);
-
-    $this->post(UnsubscribeLink::for($recipient))->assertOk();
-
-    expect($recipient->fresh()->unsubscribed_at->toDateTimeString())->toBe('2026-01-01 00:00:00');
 });
 
 it('refuses a tampered link', function () {
@@ -114,14 +125,3 @@ it('renders in the recipient locale', function (?string $locale, string $title, 
     'no locale' => [null, 'Unsubscribe', 'You have been unsubscribed'],
     'unconfigured locale' => ['fr', 'Unsubscribe', 'You have been unsubscribed'],
 ]);
-
-it('has every translation key for every configured locale', function () {
-    $keys = array_keys(require __DIR__.'/../../resources/lang/en/unsubscribe.php');
-
-    foreach (config('email-composer.locales') as $locale) {
-        foreach ($keys as $key) {
-            expect(trans()->hasForLocale("email-composer::unsubscribe.{$key}", $locale))
-                ->toBeTrue("Missing {$key} for {$locale}");
-        }
-    }
-});

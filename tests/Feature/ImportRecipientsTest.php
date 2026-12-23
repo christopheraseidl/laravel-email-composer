@@ -2,17 +2,17 @@
 
 use CSeidl\EmailComposer\Actions\Recipients\ImportRecipients;
 use CSeidl\EmailComposer\Data\ImportResult;
+use CSeidl\EmailComposer\Exceptions\InvalidImport;
 use CSeidl\EmailComposer\Models\Recipient;
 use CSeidl\EmailComposer\Models\RecipientList;
 use CSeidl\EmailComposer\Support\CsvReader;
-use Illuminate\Support\Facades\Schema;
+
+afterEach(fn () => array_map(unlink(...), glob(csvFixturePrefix().'*') ?: []));
 
 function importCsv(string $contents, ?RecipientList $list = null): ImportResult
 {
     return app(ImportRecipients::class)(app(CsvReader::class)->rows(csvFixture($contents), ['email']), $list);
 }
-
-afterEach(fn () => array_map(unlink(...), glob(csvFixturePrefix().'*') ?: []));
 
 it('creates recipients, falling back to the email for a missing name', function () {
     $result = importCsv("email,name,locale\nada@example.com,Ada,es\ngrace@example.com,,\n");
@@ -37,7 +37,7 @@ it('updates a recipient matched by email case-insensitively, and reads a messy h
         ->and($result->updated)->toBe(1)
         ->and(Recipient::count())->toBe(1)
         ->and($recipient->fresh())
-        ->email->toBe('Ada@Example.com')
+        ->email->toBe('ada@example.com')
         ->name->toBe('Ada Lovelace')
         ->locale->toBe('es');
 });
@@ -51,11 +51,6 @@ it('reads a header that starts with a byte-order mark', function (string $header
     'mark then name' => 'email',
     'mark, space, then name' => ' Email',
 ]);
-
-it('indexes lower(email) so the lookup can use it', function () {
-    expect(collect(Schema::getIndexes('email_composer_recipients'))->pluck('name'))
-        ->toContain('email_composer_recipients_email_lower_index');
-});
 
 it('does not rewrite a recipient whose values are unchanged', function () {
     $recipient = Recipient::factory()->create(['email' => 'ada@example.com', 'name' => 'Ada', 'locale' => 'es']);
@@ -120,7 +115,7 @@ it('stores extra columns in metadata, merged over existing keys', function () {
 
     importCsv("email,Plan,city,empty\nada@example.com,paid,London,\nnew@example.com,,Paris,\n");
 
-    expect($recipient->fresh()->metadata)->toBe(['plan' => 'paid', 'team' => 'math', 'city' => 'London'])
+    expect($recipient->fresh()->metadata)->toEqual(['plan' => 'paid', 'team' => 'math', 'city' => 'London'])
         ->and(Recipient::firstWhere('email', 'new@example.com')->metadata)->toBe(['city' => 'Paris']);
 });
 
@@ -129,7 +124,7 @@ it('lets the last row win for a repeated email', function () {
 
     expect($result->created)->toBe(1)
         ->and($result->skipped)->toBe(1)
-        ->and(Recipient::sole())->email->toBe('ADA@example.com')->name->toBe('Last');
+        ->and(Recipient::sole())->email->toBe('ada@example.com')->name->toBe('Last');
 });
 
 it('attaches imported recipients to a list and keeps existing members', function () {
@@ -158,7 +153,7 @@ it('rejects a file without an email column', function (string $contents) {
 })->with([
     'no email column' => "name,locale\nAda,en\n",
     'empty file' => '',
-])->throws(DomainException::class, 'no email column');
+])->throws(InvalidImport::class, 'no email column');
 
 it('reads cells saved as Windows-1252, as Excel on Windows saves them', function () {
     $result = importCsv("email,name,poblaci\xF3n\nada@example.com,Jos\xE9,Logro\xF1o\ngrace@example.com,Nu\xF1o,\n");

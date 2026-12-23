@@ -3,7 +3,9 @@
 namespace CSeidl\EmailComposer\Filament\Resources\EmailTemplates;
 
 use BackedEnum;
-use CSeidl\EmailComposer\EmailComposer;
+use CSeidl\EmailComposer\Filament\Concerns\BindsTrashedRecords;
+use CSeidl\EmailComposer\Filament\Concerns\HasEmailComposerNavigation;
+use CSeidl\EmailComposer\Filament\Concerns\HasLocaleCasedLabels;
 use CSeidl\EmailComposer\Filament\Resources\EmailTemplates\Pages\CreateEmailTemplate;
 use CSeidl\EmailComposer\Filament\Resources\EmailTemplates\Pages\EditEmailTemplate;
 use CSeidl\EmailComposer\Filament\Resources\EmailTemplates\Pages\ListEmailTemplates;
@@ -14,14 +16,21 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
+/**
+ * @internal
+ */
 class EmailTemplateResource extends Resource
 {
+    use BindsTrashedRecords;
+    use HasEmailComposerNavigation;
+    use HasLocaleCasedLabels;
+
     protected static ?string $model = EmailTemplate::class;
 
-    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedRectangleStack;
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedDocumentText;
+
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $recordTitleAttribute = 'name';
 
@@ -44,16 +53,13 @@ class EmailTemplateResource extends Resource
         ];
     }
 
-    public static function getNavigationGroup(): ?string
+    public static function getModelLabel(): string
     {
-        return EmailComposer::config()->navigationGroup();
+        return __('email-composer::templates.label');
     }
 
-    public static function getRecordRouteBindingEloquentQuery(): Builder
+    public static function getPluralModelLabel(): string
     {
-        return parent::getRecordRouteBindingEloquentQuery()
-            ->withoutGlobalScopes([
-                SoftDeletingScope::class,
-            ]);
+        return __('email-composer::templates.plural_label');
     }
 }
