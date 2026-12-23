@@ -168,13 +168,22 @@ class EmailDraft extends Model
         return $this->audienceQuery()?->exists() ?? false;
     }
 
+    /**
+     * The first subject that is not blank: the given locale's, then the default locale's,
+     * then that of each configured locale in order. Empty when there is none.
+     */
     public function subjectFor(string $locale): string
     {
-        $fallback = EmailComposer::config()->defaultLocale();
+        $config = EmailComposer::config();
+        $subjects = $this->getTranslations('subject');
 
-        return $this->getTranslation('subject', $locale, true)
-            ?: $this->getTranslation('subject', $fallback, true)
-            ?: '';
+        foreach ([$locale, $config->defaultLocale(), ...$config->locales()] as $candidate) {
+            if (filled($subjects[$candidate] ?? null)) {
+                return $subjects[$candidate];
+            }
+        }
+
+        return '';
     }
 
     /**

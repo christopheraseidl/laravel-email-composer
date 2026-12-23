@@ -256,7 +256,7 @@ back to `draft`.
 
 `subject` and `placeholders` are translatable. Edit each locale with the
 locale switcher on the draft page. Missing values fall back to
-`default_locale`.
+`default_locale`, then to another locale that has one.
 
 ### Review links
 

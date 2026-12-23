@@ -93,6 +93,31 @@ it('searches drafts by subject in every locale, ignoring case', function () {
         ->assertCanNotSeeTableRecords([$other]);
 });
 
+it('lists the subject in the picked language or its fallback', function (array $subject, string $locale, string $shown) {
+    $draft = EmailDraft::factory()->create(['subject' => $subject]);
+
+    livewire(ListEmailDrafts::class)
+        ->set('activeLocale', $locale)
+        ->assertTableColumnStateSet('subject', $shown, $draft);
+})->with([
+    'picked language' => [['en' => 'Welcome', 'es' => 'Bienvenido'], 'es', 'Bienvenido'],
+    'default locale' => [['en' => 'Welcome'], 'es', 'Welcome'],
+    'another locale' => [['es' => 'Bienvenido'], 'en', 'Bienvenido'],
+    'no subject' => [[], 'es', 'Untitled Draft'],
+    'blank subjects' => [['en' => '', 'es' => '   '], 'es', 'Untitled Draft'],
+]);
+
+it('leaves the subject field empty for a language without a subject', function (array $subject, string $locale) {
+    $draft = EmailDraft::factory()->create(['subject' => $subject]);
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getRouteKey()])
+        ->set('activeLocale', $locale)
+        ->assertSchemaStateSet(['subject' => null]);
+})->with([
+    'English only' => [['en' => 'Welcome'], 'es'],
+    'Spanish only' => [['es' => 'Bienvenido'], 'en'],
+]);
+
 it('shows the submit action only where the policy allows it', function () {
     EmailComposer::resolveAbilityUsing(fn ($user, $ability) => in_array($ability, ['view-any-draft', 'submit-draft'], true));
 

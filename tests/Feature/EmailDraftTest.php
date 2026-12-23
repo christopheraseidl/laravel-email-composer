@@ -38,6 +38,56 @@ it('falls back to the default locale subject', function () {
     expect($draft->subjectFor('en'))->toBe('Bienvenido');
 });
 
+it('falls back to the default locale for a missing or blank subject', function (array $french) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => ['es' => 'Bienvenido', ...$french, 'en' => 'Welcome']]);
+
+    expect($draft->subjectFor('fr'))->toBe('Welcome');
+})->with([
+    'missing' => [[]],
+    'empty' => [['fr' => '']],
+    'only spaces' => [['fr' => '   ']],
+]);
+
+it('prefers the default locale subject to an earlier configured locale', function () {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+    config()->set('email-composer.default_locale', 'es');
+
+    $draft = draftWithTemplate(['subject' => ['en' => 'Welcome', 'es' => 'Bienvenido']]);
+
+    expect($draft->subjectFor('fr'))->toBe('Bienvenido');
+});
+
+it('falls back to the next configured locale when the default locale has no subject', function (array $english) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => [...$english, 'es' => 'Bienvenido', 'fr' => 'Bienvenue']]);
+
+    expect($draft->subjectFor('en'))->toBe('Bienvenue');
+})->with([
+    'missing' => [[]],
+    'empty' => [['en' => '']],
+    'only spaces' => [['en' => '   ']],
+]);
+
+it('skips a blank subject in the next configured locale', function () {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    $draft = draftWithTemplate(['subject' => ['fr' => '   ', 'es' => 'Bienvenido']]);
+
+    expect($draft->subjectFor('en'))->toBe('Bienvenido');
+});
+
+it('returns an empty subject when no locale has one', function (array $subject) {
+    config()->set('email-composer.locales', ['en', 'fr', 'es']);
+
+    expect(draftWithTemplate(['subject' => $subject])->subjectFor('fr'))->toBe('');
+})->with([
+    'missing' => [[]],
+    'blank' => [['en' => '', 'fr' => '   ']],
+]);
+
 it('returns the public file for the requested locale', function () {
     $draft = draftWithTemplate(['public_files' => ['en' => 'drafts/1/en.html', 'es' => 'drafts/1/es.html']]);
 
