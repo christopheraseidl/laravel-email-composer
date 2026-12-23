@@ -91,6 +91,11 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "phpstan/extension-installer": true
+        },
+        "audit": {
+            "ignore": {
+                "PKSA-fzw3-cjhk-3239": "No 4.x fix. Remove when Filament 5 allows openspout ^5.16.1."
+            }
         }
     },
     "extra": {
