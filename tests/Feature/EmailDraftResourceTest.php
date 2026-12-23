@@ -474,6 +474,29 @@ it('fills the edit form with the active locale', function () {
         ->assertSchemaStateSet(['subject' => 'Hola']);
 });
 
+it('opens the edit form in the panel language when only another language has a subject', function (array $subject, string $locale) {
+    $draft = EmailDraft::factory()->create(['subject' => $subject]);
+
+    app()->setLocale($locale);
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getKey()])
+        ->assertSet('activeLocale', $locale)
+        ->assertSchemaStateSet(['subject' => null]);
+})->with([
+    'Spanish only' => [['es' => 'Hola'], 'en'],
+    'English only' => [['en' => 'Hello'], 'es'],
+]);
+
+it('keeps a key for each placeholder when the edit page opens in a locale with no values', function () {
+    $draft = draftWithTemplate([
+        'subject' => ['es' => 'Hola'],
+        'placeholders' => ['es' => ['greeting' => 'Buenas', 'body' => 'Bienvenido.']],
+    ]);
+
+    livewire(EditEmailDraft::class, ['record' => $draft->getKey()])
+        ->assertSet('data.placeholders', ['greeting' => null, 'body' => null]);
+});
+
 it('saves edits to the active locale and keeps the others', function () {
     $draft = EmailDraft::factory()->create(['subject' => ['en' => 'Hello', 'es' => 'Hola']]);
 

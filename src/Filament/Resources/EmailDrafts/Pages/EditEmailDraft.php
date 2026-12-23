@@ -93,4 +93,10 @@ class EditEmailDraft extends EditRecord
             LocaleSwitcher::make(),
         ];
     }
+
+    // The plugin's version opens the first locale that has a subject when the panel's has none.
+    protected function getDefaultTranslatableLocale(): string
+    {
+        return static::getResource()::getDefaultTranslatableLocale();
+    }
 }
